@@ -1,11 +1,17 @@
 package be.nassim.shadowblade;
 
+import be.nassim.shadowblade.screen.GameScreen;
 import com.badlogic.gdx.Game;
 
-/** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class ShadowBladeGame extends Game {
     @Override
     public void create() {
-        setScreen(new FirstScreen());
+        setScreen(new GameScreen());
+    }
+
+    @Override
+    public void dispose(){
+        if (getScreen() != null) getScreen().dispose();
+        super.dispose();
     }
 }
