@@ -1,20 +1,22 @@
 package be.nassim.shadowblade.screen;
 
+import be.nassim.shadowblade.entity.Guard;
 import be.nassim.shadowblade.entity.Player;
-import be.nassim.shadowblade.pathfinding.GridGraph;
-import be.nassim.shadowblade.pathfinding.ManhattanHeuristic;
+import be.nassim.shadowblade.pathfinding.PathService;
 import be.nassim.shadowblade.pathfinding.Tile;
 import be.nassim.shadowblade.world.Levels;
 import be.nassim.shadowblade.world.Maze;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.ScreenAdapter;
-import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
-import com.badlogic.gdx.ai.pfa.indexed.IndexedAStarPathFinder;
+import com.badlogic.gdx.ai.pfa.GraphPath;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.GridPoint2;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
@@ -24,19 +26,25 @@ public class GameScreen extends ScreenAdapter {
     private static final Color FLOOR_COLOR  = new Color(0.12f, 0.12f, 0.14f, 1f);
     private static final Color PATH_COLOR   = new Color(0.30f, 0.60f, 0.90f, 1f);
     private static final Color PLAYER_COLOR = new Color(0.90f, 0.20f, 0.20f, 1f);
+    private static final Color GUARD_COLOR  = new Color(0.95f, 0.75f, 0.20f, 1f);
 
     private final Maze maze = new Maze(Levels.TEST);
+    private final PathService paths = new PathService(maze);
     private final Player player = new Player(1, 1);
-
-    private final GridGraph graph = new GridGraph(maze);
-    private final IndexedAStarPathFinder<Tile> pathFinder = new IndexedAStarPathFinder<>(graph);
-    private final ManhattanHeuristic heuristic = new ManhattanHeuristic();
-    private final DefaultGraphPath<Tile> foundPath = new DefaultGraphPath<>();
+    private final Array<Guard> guards = new Array<>();
 
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final Vector2 clickPos = new Vector2();
+
+    public GameScreen() {
+        guards.add(new Guard(paths, new GridPoint2(2, 9), new GridPoint2(27, 9)));
+        guards.add(new Guard(paths, new GridPoint2(10, 16), new GridPoint2(19, 16),
+            new GridPoint2(19, 12), new GridPoint2(10, 12)));
+        guards.add(new Guard(paths, new GridPoint2(20, 7), new GridPoint2(28, 7),
+            new GridPoint2(28, 1), new GridPoint2(20, 1)));
+    }
 
     @Override
     public void show() {
@@ -51,20 +59,18 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void onTileClicked(int tileX, int tileY) {
-        Tile start = graph.getTile(player.getTileX(), player.getTileY());
-        Tile end = graph.getTile(tileX, tileY);
-        if (start == null || end == null) return;
-
-        foundPath.clear();
-        boolean found = pathFinder.searchNodePath(start, end, heuristic, foundPath);
-        if (found) {
-            player.followPath(foundPath);
+        GraphPath<Tile> newPath = paths.findPath(player.getTileX(), player.getTileY(), tileX, tileY);
+        if (newPath != null) {
+            player.followPath(newPath);
         }
     }
 
     @Override
     public void render(float delta) {
         player.update(delta);
+        for (Guard guard : guards) {
+            guard.update(delta);
+        }
 
         ScreenUtils.clear(0f, 0f, 0f, 1f);
         viewport.apply();
@@ -84,10 +90,20 @@ public class GameScreen extends ScreenAdapter {
             shapes.rect(t.x + 0.4f, t.y + 0.4f, 0.2f, 0.2f);
         }
 
-        shapes.setColor(PLAYER_COLOR);
-        shapes.circle(player.getPosition().x, player.getPosition().y, 0.35f, 20);
+        for (Guard guard : guards) {
+            drawCharacter(guard.getPosition(), guard.getFacing(), GUARD_COLOR);
+        }
+        drawCharacter(player.getPosition(), player.getFacing(), PLAYER_COLOR);
 
         shapes.end();
+    }
+
+    private void drawCharacter(Vector2 pos, float facing, Color color) {
+        shapes.setColor(color);
+        shapes.circle(pos.x, pos.y, 0.35f, 20);
+        shapes.setColor(Color.WHITE);
+        shapes.circle(pos.x + MathUtils.cosDeg(facing) * 0.25f,
+            pos.y + MathUtils.sinDeg(facing) * 0.25f, 0.08f, 10);
     }
 
     @Override
