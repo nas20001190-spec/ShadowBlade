@@ -53,6 +53,8 @@ public abstract class Entity {
     public boolean hasPath() { return path.size > 0; }
     public int getTileX() { return (int) position.x; }
     public int getTileY() { return (int) position.y; }
+    public int getNextTileX() { return path.size > 0 ? path.first().x : getTileX(); }
+    public int getNextTileY() { return path.size > 0 ? path.first().y : getTileY(); }
     public Vector2 getPosition() { return position; }
     public float getFacing() { return facing; }
     public Array<Tile> getPath() { return path; }

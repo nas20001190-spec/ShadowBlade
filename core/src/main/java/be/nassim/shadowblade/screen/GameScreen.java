@@ -74,7 +74,7 @@ public class GameScreen extends ScreenAdapter {
 
     private void onTileClicked(int tileX, int tileY) {
         if (player.isDead()) return;
-        GraphPath<Tile> newPath = paths.findPath(player.getTileX(), player.getTileY(), tileX, tileY);
+        GraphPath<Tile> newPath = paths.findPath(player.getNextTileX(), player.getNextTileY(), tileX, tileY);
         if (newPath != null) {
             player.followPath(newPath);
         }
