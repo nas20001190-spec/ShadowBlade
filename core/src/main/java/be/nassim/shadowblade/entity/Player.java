@@ -1,6 +1,7 @@
 package be.nassim.shadowblade.entity;
 
 public class Player extends Entity {
+    public static final int MAX_HITS = 5;
     private static final float BASE_SPEED = 7f;
 
     private int hits = 0;
@@ -17,8 +18,15 @@ public class Player extends Entity {
     }
 
     public void update(float delta) {
+        if (isDead()) return;
         moveAlongPath(delta);
     }
 
+    public void hit() {
+        if (hits < MAX_HITS) hits++;
+        if (isDead()) path.clear();
+    }
+
+    public boolean isDead() { return hits >= MAX_HITS; }
     public int getHits() { return hits; }
 }

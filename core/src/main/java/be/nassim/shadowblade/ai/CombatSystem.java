@@ -10,7 +10,7 @@ public class CombatSystem {
     public static final float BACK_ANGLE = 90f;
 
     public boolean tryKnife(Player player, Guard guard) {
-        if (!guard.isAlive() || guard.seesPlayer()) return false;
+        if (!guard.isAlive() || guard.seesPlayer() || player.isDead()) return false;
 
         Vector2 guardPos = guard.getPosition();
         Vector2 playerPos = player.getPosition();
@@ -25,5 +25,17 @@ public class CombatSystem {
 
         guard.kill();
         return true;
+    }
+
+    public void updateShooting(Guard guard, Player player, float delta) {
+        if (!guard.isAlive() || player.isDead()) return;
+
+        if (guard.seesPlayer()) {
+            guard.faceTowards(player.getPosition());
+        }
+
+        if (guard.updateWeapon(delta)) {
+            player.hit();
+        }
     }
 }

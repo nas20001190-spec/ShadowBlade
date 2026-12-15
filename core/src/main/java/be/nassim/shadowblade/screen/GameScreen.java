@@ -26,14 +26,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class GameScreen extends ScreenAdapter {
-    private static final Color WALL_COLOR       = new Color(0.25f, 0.25f, 0.30f, 1f);
-    private static final Color FLOOR_COLOR      = new Color(0.12f, 0.12f, 0.14f, 1f);
-    private static final Color PATH_COLOR       = new Color(0.30f, 0.60f, 0.90f, 1f);
-    private static final Color PLAYER_COLOR     = new Color(0.90f, 0.20f, 0.20f, 1f);
-    private static final Color GUARD_COLOR      = new Color(0.95f, 0.75f, 0.20f, 1f);
-    private static final Color CONE_COLOR       = new Color(1f, 0.9f, 0.4f, 0.25f);
-    private static final Color CONE_ALERT_COLOR = new Color(1f, 0.2f, 0.2f, 0.35f);
-    private static final Color BODY_COLOR       = new Color(0.35f, 0.35f, 0.35f, 1f);
+    private static final Color WALL_COLOR        = new Color(0.25f, 0.25f, 0.30f, 1f);
+    private static final Color FLOOR_COLOR       = new Color(0.12f, 0.12f, 0.14f, 1f);
+    private static final Color PATH_COLOR        = new Color(0.30f, 0.60f, 0.90f, 1f);
+    private static final Color PLAYER_COLOR      = new Color(0.90f, 0.20f, 0.20f, 1f);
+    private static final Color DEAD_PLAYER_COLOR = new Color(0.40f, 0.05f, 0.05f, 1f);
+    private static final Color GUARD_COLOR       = new Color(0.95f, 0.75f, 0.20f, 1f);
+    private static final Color CONE_COLOR        = new Color(1f, 0.9f, 0.4f, 0.25f);
+    private static final Color CONE_ALERT_COLOR  = new Color(1f, 0.2f, 0.2f, 0.35f);
+    private static final Color BODY_COLOR        = new Color(0.35f, 0.35f, 0.35f, 1f);
+    private static final Color SHOT_COLOR        = new Color(1f, 1f, 0.6f, 1f);
+    private static final Color LOST_LIFE_COLOR   = new Color(0.15f, 0.15f, 0.15f, 1f);
 
     private final Maze maze = new Maze(Levels.TEST);
     private final PathService paths = new PathService(maze);
@@ -42,6 +45,7 @@ public class GameScreen extends ScreenAdapter {
     private final Player player = new Player(1, 1);
     private final List<Guard> guards = new ArrayList<>();
     private boolean victory = false;
+    private boolean gameOver = false;
 
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
@@ -69,6 +73,7 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private void onTileClicked(int tileX, int tileY) {
+        if (player.isDead()) return;
         GraphPath<Tile> newPath = paths.findPath(player.getTileX(), player.getTileY(), tileX, tileY);
         if (newPath != null) {
             player.followPath(newPath);
@@ -81,13 +86,18 @@ public class GameScreen extends ScreenAdapter {
         for (Guard guard : guards) {
             if (!guard.isAlive()) continue;
             guard.update(delta);
-            guard.setSeesPlayer(vision.canSee(guard, player.getPosition()));
+            guard.setSeesPlayer(!player.isDead() && vision.canSee(guard, player.getPosition()));
             combat.tryKnife(player, guard);
+            combat.updateShooting(guard, player, delta);
         }
 
         if (!victory && guards.stream().noneMatch(Guard::isAlive)) {
             victory = true;
-            Gdx.app.log("ShadowBlade", "Victoire : tous les gardes sont morts !");
+            Gdx.app.log("ShadowBlade", "Victory: all guards are dead!");
+        }
+        if (!gameOver && player.isDead()) {
+            gameOver = true;
+            Gdx.app.log("ShadowBlade", "Game over: hit 5 times.");
         }
 
         ScreenUtils.clear(0f, 0f, 0f, 1f);
@@ -122,7 +132,23 @@ public class GameScreen extends ScreenAdapter {
                 shapes.circle(guard.getPosition().x, guard.getPosition().y, 0.35f, 20);
             }
         }
-        drawCharacter(player.getPosition(), player.getFacing(), PLAYER_COLOR);
+
+        for (Guard guard : guards) {
+            if (guard.isAlive() && guard.isShotVisible()) {
+                shapes.setColor(SHOT_COLOR);
+                shapes.rectLine(guard.getPosition().x, guard.getPosition().y,
+                    player.getPosition().x, player.getPosition().y, 0.06f);
+            }
+        }
+
+        if (player.isDead()) {
+            shapes.setColor(DEAD_PLAYER_COLOR);
+            shapes.circle(player.getPosition().x, player.getPosition().y, 0.35f, 20);
+        } else {
+            drawCharacter(player.getPosition(), player.getFacing(), PLAYER_COLOR);
+        }
+
+        drawHealth();
 
         shapes.end();
     }
@@ -154,6 +180,15 @@ public class GameScreen extends ScreenAdapter {
                 pos.x + MathUtils.cosDeg(a1) * d1, pos.y + MathUtils.sinDeg(a1) * d1,
                 pos.x + MathUtils.cosDeg(a2) * d2, pos.y + MathUtils.sinDeg(a2) * d2
             );
+        }
+    }
+
+    private void drawHealth() {
+        int livesLeft = Player.MAX_HITS - player.getHits();
+        float y = maze.getHeight() - 0.5f;
+        for (int i = 0; i < Player.MAX_HITS; i++) {
+            shapes.setColor(i < livesLeft ? PLAYER_COLOR : LOST_LIFE_COLOR);
+            shapes.circle(0.8f + i * 0.6f, y, 0.22f, 16);
         }
     }
 
