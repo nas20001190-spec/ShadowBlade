@@ -6,8 +6,6 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 
 public class VisionSystem {
-    public static final float VIEW_DISTANCE = 6f;
-    public static final float VIEW_ANGLE = 70f;
     private static final float STEP = 0.05f;
 
     private final Maze maze;
@@ -36,10 +34,10 @@ public class VisionSystem {
         float dy = target.y - pos.y;
         float distance = (float) Math.sqrt(dx * dx + dy * dy);
 
-        if (distance > VIEW_DISTANCE) return false;
+        if (distance > guard.getViewDistance()) return false;
 
         float angleToTarget = MathUtils.atan2(dy, dx) * MathUtils.radiansToDegrees;
-        if (Math.abs(angleDifference(guard.getFacing(), angleToTarget)) > VIEW_ANGLE / 2) return false;
+        if (Math.abs(angleDifference(guard.getFacing(), angleToTarget)) > guard.getViewAngle() / 2) return false;
 
         return castRay(pos.x, pos.y, angleToTarget, distance) >= distance;
     }

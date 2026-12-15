@@ -1,7 +1,11 @@
 package be.nassim.shadowblade.entity;
 
+import be.nassim.shadowblade.ai.GuardState;
+import be.nassim.shadowblade.ai.VisionSystem;
 import be.nassim.shadowblade.pathfinding.PathService;
 import be.nassim.shadowblade.pathfinding.Tile;
+import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
+import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.badlogic.gdx.ai.pfa.GraphPath;
 import com.badlogic.gdx.math.GridPoint2;
 import com.badlogic.gdx.math.MathUtils;
@@ -9,40 +13,81 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Array;
 
 public class Guard extends Entity {
-    private static final float SPEED = 2.5f;
+    private static final float PATROL_SPEED = 2.5f;
+    private static final float INVESTIGATE_SPEED = 3.5f;
     private static final float WAIT_TIME = 1.5f;
-    private static final float REACTION_TIME = 0.5f;
+    private static final float TURN_SPEED = 150f;
+    private static final float LOOK_AROUND_TIME = 2.5f;
+    private static final float LOOK_AROUND_SPEED = 120f;
+
+    private static final float SHOOT_REACTION_TIME = 0.5f;
     private static final float FIRE_INTERVAL = 1.0f;
     private static final float SHOT_FLASH_TIME = 0.1f;
 
+    private static final float NORMAL_VIEW_ANGLE = 70f;
+    private static final float NORMAL_VIEW_DISTANCE = 6f;
+    private static final float NORMAL_HEARING = 1.5f;
+    private static final float SUSPICIOUS_VIEW_ANGLE = 110f;
+    private static final float SUSPICIOUS_VIEW_DISTANCE = 8f;
+    private static final float SUSPICIOUS_HEARING = 3.5f;
+
     private final PathService paths;
     private final Array<GridPoint2> waypoints;
+    private final StateMachine<Guard, GuardState> stateMachine;
+
     private int currentWaypoint = 0;
     private float waitTimer = 0f;
-    private boolean seesPlayer = false;
+    private float delta = 0f;
+
     private boolean alive = true;
-    private float shootTimer = REACTION_TIME;
+    private boolean suspicious = false;
+    private boolean seesPlayer = false;
+    private boolean hearsPlayer = false;
+    private final GridPoint2 playerTile = new GridPoint2();
+
+    private Guard buddy = null;
+    private int checkpointIndex = -1;
+    private boolean buddyMissing = false;
+
+    private final GridPoint2 investigateTarget = new GridPoint2();
+    private boolean turning = false;
+    private float lookTimer = 0f;
+
+    private float shootTimer = SHOOT_REACTION_TIME;
     private float shotFlash = 0f;
 
     public Guard(PathService paths, GridPoint2... waypoints) {
         super(waypoints[0].x, waypoints[0].y);
         this.paths = paths;
         this.waypoints = new Array<>(waypoints);
+        this.stateMachine = new DefaultStateMachine<>(this, GuardState.PATROL);
     }
 
-    @Override
-    protected float getSpeed() {
-        return SPEED;
+    public void watch(Guard buddy, int checkpointIndex) {
+        this.buddy = buddy;
+        this.checkpointIndex = checkpointIndex;
     }
 
     public void update(float delta) {
         if (!alive) return;
-        if (seesPlayer) return;
+        this.delta = delta;
+        stateMachine.update();
+    }
 
+    public void updatePerception(boolean sees, boolean hears, int playerTileX, int playerTileY) {
+        seesPlayer = sees;
+        hearsPlayer = hears;
+        if (sees || hears) {
+            playerTile.set(playerTileX, playerTileY);
+        }
+    }
+
+    public void patrol() {
         if (hasPath()) {
             moveAlongPath(delta);
             if (!hasPath()) {
                 waitTimer = WAIT_TIME;
+                checkBuddy();
             }
             return;
         }
@@ -55,20 +100,105 @@ public class Guard extends Entity {
         goToNextWaypoint();
     }
 
+    private void checkBuddy() {
+        if (currentWaypoint == checkpointIndex && buddy != null && !buddy.isAlive()) {
+            buddyMissing = true;
+        }
+    }
+
+    public boolean consumeBuddyMissing() {
+        boolean missing = buddyMissing;
+        buddyMissing = false;
+        return missing;
+    }
+
     private void goToNextWaypoint() {
         currentWaypoint = (currentWaypoint + 1) % waypoints.size;
         GridPoint2 target = waypoints.get(currentWaypoint);
-        GraphPath<Tile> newPath = paths.findPath(getTileX(), getTileY(), target.x, target.y);
+        moveTo(target.x, target.y);
+    }
+
+    private void moveTo(int x, int y) {
+        GraphPath<Tile> newPath = paths.findPath(getNextTileX(), getNextTileY(), x, y);
         if (newPath != null) {
             followPath(newPath);
         }
+    }
+
+    public void beginInvestigation(boolean withReaction) {
+        investigateTarget.set(playerTile);
+        lookTimer = 0f;
+
+        if (withReaction) {
+            path.clear();
+            turning = true;
+        } else {
+            turning = false;
+            moveTo(investigateTarget.x, investigateTarget.y);
+            if (!hasPath()) lookTimer = LOOK_AROUND_TIME;
+        }
+    }
+
+    public void updateInvestigationTarget() {
+        if (investigateTarget.equals(playerTile)) return;
+        investigateTarget.set(playerTile);
+        if (!turning) {
+            moveTo(investigateTarget.x, investigateTarget.y);
+        }
+    }
+
+    public boolean investigate() {
+        if (turning) {
+            boolean done = turnTowards(investigateTarget.x + 0.5f, investigateTarget.y + 0.5f);
+            if (done) {
+                turning = false;
+                moveTo(investigateTarget.x, investigateTarget.y);
+                if (!hasPath()) lookTimer = LOOK_AROUND_TIME;
+            }
+            return false;
+        }
+
+        if (hasPath()) {
+            moveAlongPath(delta);
+            if (!hasPath()) lookTimer = LOOK_AROUND_TIME;
+            return false;
+        }
+
+        if (lookTimer > 0) {
+            lookTimer -= delta;
+            facing += LOOK_AROUND_SPEED * delta;
+            return false;
+        }
+
+        return true;
+    }
+
+    private boolean turnTowards(float x, float y) {
+        float targetAngle = MathUtils.atan2(y - position.y, x - position.x) * MathUtils.radiansToDegrees;
+        float diff = VisionSystem.angleDifference(facing, targetAngle);
+        float maxStep = TURN_SPEED * delta;
+
+        if (Math.abs(diff) <= maxStep) {
+            facing = targetAngle;
+            return true;
+        }
+        facing += Math.signum(diff) * maxStep;
+        return false;
+    }
+
+    public void stopMoving() {
+        path.clear();
+    }
+
+    public void becomeSuspicious() {
+        suspicious = true;
     }
 
     public boolean updateWeapon(float delta) {
         if (shotFlash > 0) shotFlash -= delta;
 
         if (!seesPlayer) {
-            shootTimer = REACTION_TIME;
+            shootTimer = SHOOT_REACTION_TIME;
             return false;
         }
 
@@ -82,19 +212,34 @@ public class Guard extends Entity {
     }
 
     public void faceTowards(Vector2 target) {
-        facing = MathUtils.atan2(target.y - position.y, target.x - position.x) * MathUtils.radiansToDegrees;
+        faceTowards(target.x, target.y);
     }
 
+    public void faceTowards(float x, float y) {
+        facing = MathUtils.atan2(y - position.y, x - position.x) * MathUtils.radiansToDegrees;
+    }
+
+    @Override
+    protected float getSpeed() {
+        return stateMachine.isInState(GuardState.INVESTIGATE) ? INVESTIGATE_SPEED : PATROL_SPEED;
+    }
+
+    public float getViewAngle() { return suspicious ? SUSPICIOUS_VIEW_ANGLE : NORMAL_VIEW_ANGLE; }
+    public float getViewDistance() { return suspicious ? SUSPICIOUS_VIEW_DISTANCE : NORMAL_VIEW_DISTANCE; }
+    public float getHearingRadius() { return suspicious ? SUSPICIOUS_HEARING : NORMAL_HEARING; }
+
+    public StateMachine<Guard, GuardState> getStateMachine() { return stateMachine; }
+    public GuardState getState() { return stateMachine.getCurrentState(); }
+    public boolean isSuspicious() { return suspicious; }
     public boolean isShotVisible() { return shotFlash > 0; }
-
     public boolean seesPlayer() { return seesPlayer; }
-    public void setSeesPlayer(boolean seesPlayer) { this.seesPlayer = seesPlayer; }
-
+    public boolean hearsPlayer() { return hearsPlayer; }
     public boolean isAlive() { return alive; }
 
     public void kill() {
         alive = false;
         seesPlayer = false;
+        hearsPlayer = false;
         path.clear();
     }
 }

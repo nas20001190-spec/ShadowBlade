@@ -1,6 +1,8 @@
 package be.nassim.shadowblade.screen;
 
 import be.nassim.shadowblade.ai.CombatSystem;
+import be.nassim.shadowblade.ai.GuardState;
+import be.nassim.shadowblade.ai.HearingSystem;
 import be.nassim.shadowblade.ai.VisionSystem;
 import be.nassim.shadowblade.entity.Guard;
 import be.nassim.shadowblade.entity.Player;
@@ -26,21 +28,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class GameScreen extends ScreenAdapter {
-    private static final Color WALL_COLOR        = new Color(0.25f, 0.25f, 0.30f, 1f);
-    private static final Color FLOOR_COLOR       = new Color(0.12f, 0.12f, 0.14f, 1f);
-    private static final Color PATH_COLOR        = new Color(0.30f, 0.60f, 0.90f, 1f);
-    private static final Color PLAYER_COLOR      = new Color(0.90f, 0.20f, 0.20f, 1f);
-    private static final Color DEAD_PLAYER_COLOR = new Color(0.40f, 0.05f, 0.05f, 1f);
-    private static final Color GUARD_COLOR       = new Color(0.95f, 0.75f, 0.20f, 1f);
-    private static final Color CONE_COLOR        = new Color(1f, 0.9f, 0.4f, 0.25f);
-    private static final Color CONE_ALERT_COLOR  = new Color(1f, 0.2f, 0.2f, 0.35f);
-    private static final Color BODY_COLOR        = new Color(0.35f, 0.35f, 0.35f, 1f);
-    private static final Color SHOT_COLOR        = new Color(1f, 1f, 0.6f, 1f);
-    private static final Color LOST_LIFE_COLOR   = new Color(0.15f, 0.15f, 0.15f, 1f);
+    private static final Color WALL_COLOR            = new Color(0.25f, 0.25f, 0.30f, 1f);
+    private static final Color FLOOR_COLOR           = new Color(0.12f, 0.12f, 0.14f, 1f);
+    private static final Color PATH_COLOR            = new Color(0.30f, 0.60f, 0.90f, 1f);
+    private static final Color PLAYER_COLOR          = new Color(0.90f, 0.20f, 0.20f, 1f);
+    private static final Color DEAD_PLAYER_COLOR     = new Color(0.40f, 0.05f, 0.05f, 1f);
+    private static final Color GUARD_COLOR           = new Color(0.95f, 0.75f, 0.20f, 1f);
+    private static final Color CONE_COLOR            = new Color(1f, 0.9f, 0.4f, 0.25f);
+    private static final Color CONE_SUSPICIOUS_COLOR = new Color(1f, 0.55f, 0.1f, 0.30f);
+    private static final Color CONE_ALERT_COLOR      = new Color(1f, 0.2f, 0.2f, 0.35f);
+    private static final Color HEARING_COLOR         = new Color(1f, 1f, 1f, 0.05f);
+    private static final Color BODY_COLOR            = new Color(0.35f, 0.35f, 0.35f, 1f);
+    private static final Color SHOT_COLOR            = new Color(1f, 1f, 0.6f, 1f);
+    private static final Color LOST_LIFE_COLOR       = new Color(0.15f, 0.15f, 0.15f, 1f);
 
     private final Maze maze = new Maze(Levels.TEST);
     private final PathService paths = new PathService(maze);
     private final VisionSystem vision = new VisionSystem(maze);
+    private final HearingSystem hearing = new HearingSystem();
     private final CombatSystem combat = new CombatSystem();
     private final Player player = new Player(1, 1);
     private final List<Guard> guards = new ArrayList<>();
@@ -53,11 +58,18 @@ public class GameScreen extends ScreenAdapter {
     private final Vector2 clickPos = new Vector2();
 
     public GameScreen() {
-        guards.add(new Guard(paths, new GridPoint2(2, 9), new GridPoint2(27, 9)));
-        guards.add(new Guard(paths, new GridPoint2(10, 16), new GridPoint2(19, 16),
-            new GridPoint2(19, 12), new GridPoint2(10, 12)));
-        guards.add(new Guard(paths, new GridPoint2(20, 7), new GridPoint2(28, 7),
-            new GridPoint2(28, 1), new GridPoint2(20, 1)));
+        Guard corridor = new Guard(paths, new GridPoint2(2, 9), new GridPoint2(27, 9));
+        Guard lab = new Guard(paths, new GridPoint2(10, 16), new GridPoint2(19, 16),
+            new GridPoint2(19, 12), new GridPoint2(10, 12));
+        Guard garage = new Guard(paths, new GridPoint2(20, 7), new GridPoint2(28, 7),
+            new GridPoint2(28, 1), new GridPoint2(20, 1));
+
+        lab.watch(corridor, 3);
+        corridor.watch(garage, 1);
+
+        guards.add(corridor);
+        guards.add(lab);
+        guards.add(garage);
     }
 
     @Override
@@ -86,7 +98,11 @@ public class GameScreen extends ScreenAdapter {
         for (Guard guard : guards) {
             if (!guard.isAlive()) continue;
             guard.update(delta);
-            guard.setSeesPlayer(!player.isDead() && vision.canSee(guard, player.getPosition()));
+
+            boolean sees = !player.isDead() && vision.canSee(guard, player.getPosition());
+            boolean hears = hearing.canHear(guard, player);
+            guard.updatePerception(sees, hears, player.getTileX(), player.getTileY());
+
             combat.tryKnife(player, guard);
             combat.updateShooting(guard, player, delta);
         }
@@ -116,7 +132,11 @@ public class GameScreen extends ScreenAdapter {
         }
 
         for (Guard guard : guards) {
-            if (guard.isAlive()) drawVisionCone(guard);
+            if (!guard.isAlive()) continue;
+            shapes.setColor(HEARING_COLOR);
+            shapes.circle(guard.getPosition().x, guard.getPosition().y,
+                guard.getHearingRadius() * player.getNoiseMultiplier(), 32);
+            drawVisionCone(guard);
         }
 
         shapes.setColor(PATH_COLOR);
@@ -153,6 +173,12 @@ public class GameScreen extends ScreenAdapter {
         shapes.end();
     }
 
+    private Color coneColor(Guard guard) {
+        if (guard.getState() == GuardState.ALERT) return CONE_ALERT_COLOR;
+        if (guard.isSuspicious()) return CONE_SUSPICIOUS_COLOR;
+        return CONE_COLOR;
+    }
+
     private void drawCharacter(Vector2 pos, float facing, Color color) {
         shapes.setColor(color);
         shapes.circle(pos.x, pos.y, 0.35f, 20);
@@ -164,16 +190,18 @@ public class GameScreen extends ScreenAdapter {
     private void drawVisionCone(Guard guard) {
         Vector2 pos = guard.getPosition();
         int rays = 24;
-        float start = guard.getFacing() - VisionSystem.VIEW_ANGLE / 2;
-        float step = VisionSystem.VIEW_ANGLE / rays;
+        float viewAngle = guard.getViewAngle();
+        float viewDistance = guard.getViewDistance();
+        float start = guard.getFacing() - viewAngle / 2;
+        float step = viewAngle / rays;
 
-        shapes.setColor(guard.seesPlayer() ? CONE_ALERT_COLOR : CONE_COLOR);
+        shapes.setColor(coneColor(guard));
 
         for (int i = 0; i < rays; i++) {
             float a1 = start + i * step;
             float a2 = a1 + step;
-            float d1 = vision.castRay(pos.x, pos.y, a1, VisionSystem.VIEW_DISTANCE);
-            float d2 = vision.castRay(pos.x, pos.y, a2, VisionSystem.VIEW_DISTANCE);
+            float d1 = vision.castRay(pos.x, pos.y, a1, viewDistance);
+            float d2 = vision.castRay(pos.x, pos.y, a2, viewDistance);
 
             shapes.triangle(
                 pos.x, pos.y,

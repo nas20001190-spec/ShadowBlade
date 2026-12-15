@@ -27,6 +27,10 @@ public class Player extends Entity {
         if (isDead()) path.clear();
     }
 
+    public float getNoiseMultiplier() {
+        return hits >= 3 ? 2f : 1f;
+    }
+
     public boolean isDead() { return hits >= MAX_HITS; }
     public int getHits() { return hits; }
 }
