@@ -14,6 +14,7 @@ public class Guard extends Entity {
     private final Array<GridPoint2> waypoints;
     private int currentWaypoint = 0;
     private float waitTimer = 0f;
+    private boolean seesPlayer = false;
 
     public Guard(PathService paths, GridPoint2... waypoints) {
         super(waypoints[0].x, waypoints[0].y);
@@ -51,4 +52,7 @@ public class Guard extends Entity {
             followPath(newPath);
         }
     }
+
+    public boolean seesPlayer() { return seesPlayer; }
+    public void setSeesPlayer(boolean seesPlayer) { this.seesPlayer = seesPlayer; }
 }

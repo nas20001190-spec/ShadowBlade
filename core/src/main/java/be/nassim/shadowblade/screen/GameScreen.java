@@ -1,5 +1,6 @@
 package be.nassim.shadowblade.screen;
 
+import be.nassim.shadowblade.ai.VisionSystem;
 import be.nassim.shadowblade.entity.Guard;
 import be.nassim.shadowblade.entity.Player;
 import be.nassim.shadowblade.pathfinding.PathService;
@@ -11,6 +12,7 @@ import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.ai.pfa.GraphPath;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.GridPoint2;
@@ -22,14 +24,17 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 
 public class GameScreen extends ScreenAdapter {
-    private static final Color WALL_COLOR   = new Color(0.25f, 0.25f, 0.30f, 1f);
-    private static final Color FLOOR_COLOR  = new Color(0.12f, 0.12f, 0.14f, 1f);
-    private static final Color PATH_COLOR   = new Color(0.30f, 0.60f, 0.90f, 1f);
-    private static final Color PLAYER_COLOR = new Color(0.90f, 0.20f, 0.20f, 1f);
-    private static final Color GUARD_COLOR  = new Color(0.95f, 0.75f, 0.20f, 1f);
+    private static final Color WALL_COLOR       = new Color(0.25f, 0.25f, 0.30f, 1f);
+    private static final Color FLOOR_COLOR      = new Color(0.12f, 0.12f, 0.14f, 1f);
+    private static final Color PATH_COLOR       = new Color(0.30f, 0.60f, 0.90f, 1f);
+    private static final Color PLAYER_COLOR     = new Color(0.90f, 0.20f, 0.20f, 1f);
+    private static final Color GUARD_COLOR      = new Color(0.95f, 0.75f, 0.20f, 1f);
+    private static final Color CONE_COLOR       = new Color(1f, 0.9f, 0.4f, 0.25f);
+    private static final Color CONE_ALERT_COLOR = new Color(1f, 0.2f, 0.2f, 0.35f);
 
     private final Maze maze = new Maze(Levels.TEST);
     private final PathService paths = new PathService(maze);
+    private final VisionSystem vision = new VisionSystem(maze);
     private final Player player = new Player(1, 1);
     private final Array<Guard> guards = new Array<>();
 
@@ -70,12 +75,15 @@ public class GameScreen extends ScreenAdapter {
         player.update(delta);
         for (Guard guard : guards) {
             guard.update(delta);
+            guard.setSeesPlayer(vision.canSee(guard, player.getPosition()));
         }
 
         ScreenUtils.clear(0f, 0f, 0f, 1f);
         viewport.apply();
         camera.update();
         shapes.setProjectionMatrix(camera.combined);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
         for (int x = 0; x < maze.getWidth(); x++) {
@@ -83,6 +91,10 @@ public class GameScreen extends ScreenAdapter {
                 shapes.setColor(maze.isWall(x, y) ? WALL_COLOR : FLOOR_COLOR);
                 shapes.rect(x, y, 1, 1);
             }
+        }
+
+        for (Guard guard : guards) {
+            drawVisionCone(guard);
         }
 
         shapes.setColor(PATH_COLOR);
@@ -104,6 +116,28 @@ public class GameScreen extends ScreenAdapter {
         shapes.setColor(Color.WHITE);
         shapes.circle(pos.x + MathUtils.cosDeg(facing) * 0.25f,
             pos.y + MathUtils.sinDeg(facing) * 0.25f, 0.08f, 10);
+    }
+
+    private void drawVisionCone(Guard guard) {
+        Vector2 pos = guard.getPosition();
+        int rays = 24;
+        float start = guard.getFacing() - VisionSystem.VIEW_ANGLE / 2;
+        float step = VisionSystem.VIEW_ANGLE / rays;
+
+        shapes.setColor(guard.seesPlayer() ? CONE_ALERT_COLOR : CONE_COLOR);
+
+        for (int i = 0; i < rays; i++) {
+            float a1 = start + i * step;
+            float a2 = a1 + step;
+            float d1 = vision.castRay(pos.x, pos.y, a1, VisionSystem.VIEW_DISTANCE);
+            float d2 = vision.castRay(pos.x, pos.y, a2, VisionSystem.VIEW_DISTANCE);
+
+            shapes.triangle(
+                pos.x, pos.y,
+                pos.x + MathUtils.cosDeg(a1) * d1, pos.y + MathUtils.sinDeg(a1) * d1,
+                pos.x + MathUtils.cosDeg(a2) * d2, pos.y + MathUtils.sinDeg(a2) * d2
+            );
+        }
     }
 
     @Override
