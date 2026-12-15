@@ -1,5 +1,6 @@
 package be.nassim.shadowblade.screen;
 
+import be.nassim.shadowblade.ai.CombatSystem;
 import be.nassim.shadowblade.ai.VisionSystem;
 import be.nassim.shadowblade.entity.Guard;
 import be.nassim.shadowblade.entity.Player;
@@ -18,10 +19,11 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.GridPoint2;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
-import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
+import java.util.ArrayList;
+import java.util.List;
 
 public class GameScreen extends ScreenAdapter {
     private static final Color WALL_COLOR       = new Color(0.25f, 0.25f, 0.30f, 1f);
@@ -31,12 +33,15 @@ public class GameScreen extends ScreenAdapter {
     private static final Color GUARD_COLOR      = new Color(0.95f, 0.75f, 0.20f, 1f);
     private static final Color CONE_COLOR       = new Color(1f, 0.9f, 0.4f, 0.25f);
     private static final Color CONE_ALERT_COLOR = new Color(1f, 0.2f, 0.2f, 0.35f);
+    private static final Color BODY_COLOR       = new Color(0.35f, 0.35f, 0.35f, 1f);
 
     private final Maze maze = new Maze(Levels.TEST);
     private final PathService paths = new PathService(maze);
     private final VisionSystem vision = new VisionSystem(maze);
+    private final CombatSystem combat = new CombatSystem();
     private final Player player = new Player(1, 1);
-    private final Array<Guard> guards = new Array<>();
+    private final List<Guard> guards = new ArrayList<>();
+    private boolean victory = false;
 
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
@@ -74,8 +79,15 @@ public class GameScreen extends ScreenAdapter {
     public void render(float delta) {
         player.update(delta);
         for (Guard guard : guards) {
+            if (!guard.isAlive()) continue;
             guard.update(delta);
             guard.setSeesPlayer(vision.canSee(guard, player.getPosition()));
+            combat.tryKnife(player, guard);
+        }
+
+        if (!victory && guards.stream().noneMatch(Guard::isAlive)) {
+            victory = true;
+            Gdx.app.log("ShadowBlade", "Victoire : tous les gardes sont morts !");
         }
 
         ScreenUtils.clear(0f, 0f, 0f, 1f);
@@ -94,7 +106,7 @@ public class GameScreen extends ScreenAdapter {
         }
 
         for (Guard guard : guards) {
-            drawVisionCone(guard);
+            if (guard.isAlive()) drawVisionCone(guard);
         }
 
         shapes.setColor(PATH_COLOR);
@@ -103,7 +115,12 @@ public class GameScreen extends ScreenAdapter {
         }
 
         for (Guard guard : guards) {
-            drawCharacter(guard.getPosition(), guard.getFacing(), GUARD_COLOR);
+            if (guard.isAlive()) {
+                drawCharacter(guard.getPosition(), guard.getFacing(), GUARD_COLOR);
+            } else {
+                shapes.setColor(BODY_COLOR);
+                shapes.circle(guard.getPosition().x, guard.getPosition().y, 0.35f, 20);
+            }
         }
         drawCharacter(player.getPosition(), player.getFacing(), PLAYER_COLOR);
 

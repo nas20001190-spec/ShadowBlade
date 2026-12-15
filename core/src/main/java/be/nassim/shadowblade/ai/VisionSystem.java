@@ -44,7 +44,7 @@ public class VisionSystem {
         return castRay(pos.x, pos.y, angleToTarget, distance) >= distance;
     }
 
-    private static float angleDifference(float from, float to) {
+    public static float angleDifference(float from, float to) {
         float diff = (to - from) % 360;
         if (diff > 180) diff -= 360;
         if (diff < -180) diff += 360;
