@@ -26,6 +26,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import java.util.ArrayList;
 import java.util.List;
+import be.nassim.shadowblade.world.LightingSystem;
 
 public class GameScreen extends ScreenAdapter {
     private static final Color WALL_COLOR            = new Color(0.25f, 0.25f, 0.30f, 1f);
@@ -51,6 +52,7 @@ public class GameScreen extends ScreenAdapter {
     private final List<Guard> guards = new ArrayList<>();
     private boolean victory = false;
     private boolean gameOver = false;
+    private final LightingSystem lighting;
 
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
@@ -70,6 +72,7 @@ public class GameScreen extends ScreenAdapter {
         guards.add(corridor);
         guards.add(lab);
         guards.add(garage);
+        lighting = new LightingSystem(maze, player, guards);
     }
 
     @Override
@@ -168,8 +171,12 @@ public class GameScreen extends ScreenAdapter {
             drawCharacter(player.getPosition(), player.getFacing(), PLAYER_COLOR);
         }
 
-        drawHealth();
+        shapes.end();
 
+        lighting.render(player, camera);
+
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        drawHealth();
         shapes.end();
     }
 
@@ -223,7 +230,7 @@ public class GameScreen extends ScreenAdapter {
     @Override
     public void resize(int width, int height) {
         viewport.update(width, height, true);
-    }
+        lighting.resize(viewport);    }
 
     @Override
     public void hide() {
@@ -233,5 +240,6 @@ public class GameScreen extends ScreenAdapter {
     @Override
     public void dispose() {
         shapes.dispose();
+        lighting.dispose();
     }
 }
