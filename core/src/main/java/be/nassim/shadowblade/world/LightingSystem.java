@@ -26,8 +26,7 @@ public class LightingSystem implements Disposable {
     private static final float PLAYER_VIEW_DISTANCE = 8f;
     private static final float PLAYER_AURA_RADIUS = 1.5f;
 
-    private static final Color PLAYER_LIGHT      = new Color(1f, 0.95f, 0.85f, 0.9f);
-    private static final Color TORCH_NORMAL      = new Color(1f, 0.9f, 0.5f, 0.5f);
+    private static final Color PLAYER_LIGHT      = new Color(0.85f, 0.85f, 0.95f, 0.7f);    private static final Color TORCH_NORMAL      = new Color(1f, 0.9f, 0.5f, 0.5f);
     private static final Color TORCH_SUSPICIOUS  = new Color(1f, 0.55f, 0.15f, 0.55f);
     private static final Color TORCH_ALERT       = new Color(1f, 0.2f, 0.2f, 0.6f);
 
@@ -42,9 +41,8 @@ public class LightingSystem implements Disposable {
         world = new World(new Vector2(0, 0), true);
         createWalls(maze);
 
-        RayHandler.useDiffuseLight(true);
         rayHandler = new RayHandler(world);
-        rayHandler.setAmbientLight(0.03f, 0.03f, 0.04f, 1f);
+        rayHandler.setAmbientLight(0f, 0f, 0f, 0.35f);
         rayHandler.setBlurNum(1);
 
         playerVision = new ConeLight(rayHandler, RAYS, PLAYER_LIGHT, PLAYER_VIEW_DISTANCE,
