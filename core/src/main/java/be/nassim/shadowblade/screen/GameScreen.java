@@ -42,6 +42,8 @@ public class GameScreen extends ScreenAdapter {
     private static final Color BODY_COLOR            = new Color(0.35f, 0.35f, 0.35f, 1f);
     private static final Color SHOT_COLOR            = new Color(1f, 1f, 0.6f, 1f);
     private static final Color LOST_LIFE_COLOR       = new Color(0.15f, 0.15f, 0.15f, 1f);
+    private static final Color HEARING_RING_COLOR = new Color(0.5f, 0.7f, 1f, 0.15f);
+    private static final Color HEARD_GUARD_COLOR  = new Color(0.5f, 0.8f, 1f, 0.9f);
 
     private final Maze maze = new Maze(Levels.TEST);
     private final PathService paths = new PathService(maze);
@@ -175,9 +177,33 @@ public class GameScreen extends ScreenAdapter {
 
         lighting.render(player, camera);
 
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        shapes.begin(ShapeRenderer.ShapeType.Line);
+        drawHearing();
+        shapes.end();
+
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         drawHealth();
         shapes.end();
+    }
+
+    private void drawHearing() {
+        if (player.isDead()) return;
+        Vector2 p = player.getPosition();
+
+        shapes.setColor(HEARING_RING_COLOR);
+        shapes.circle(p.x, p.y, Player.HEARING_RADIUS, 48);
+
+        shapes.setColor(HEARD_GUARD_COLOR);
+        float r2 = Player.HEARING_RADIUS * Player.HEARING_RADIUS;
+        for (Guard guard : guards) {
+            if (!guard.isAlive() || !guard.hasPath()) continue;
+            Vector2 g = guard.getPosition();
+            if (g.dst2(p) <= r2) {
+                shapes.circle(g.x, g.y, 0.4f, 20);
+                shapes.circle(g.x, g.y, 0.65f, 24);
+            }
+        }
     }
 
     private Color coneColor(Guard guard) {

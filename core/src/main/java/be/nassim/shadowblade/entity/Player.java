@@ -2,6 +2,7 @@ package be.nassim.shadowblade.entity;
 
 public class Player extends Entity {
     public static final int MAX_HITS = 5;
+    public static final float HEARING_RADIUS = 5f;
     private static final float BASE_SPEED = 7f;
 
     private int hits = 0;

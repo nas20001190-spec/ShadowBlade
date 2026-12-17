@@ -20,16 +20,21 @@ import java.util.List;
 import java.util.Map;
 
 public class LightingSystem implements Disposable {
-    private static final int RAYS = 96;
+    private static final int RAYS = 128;
 
-    private static final Color PLAYER_LIGHT      = new Color(1f, 0.95f, 0.85f, 0.85f);
-    private static final Color TORCH_NORMAL      = new Color(1f, 0.9f, 0.5f, 0.8f);
-    private static final Color TORCH_SUSPICIOUS  = new Color(1f, 0.55f, 0.15f, 0.8f);
-    private static final Color TORCH_ALERT       = new Color(1f, 0.2f, 0.2f, 0.8f);
+    private static final float PLAYER_VIEW_ANGLE = 110f;
+    private static final float PLAYER_VIEW_DISTANCE = 8f;
+    private static final float PLAYER_AURA_RADIUS = 1.5f;
+
+    private static final Color PLAYER_LIGHT      = new Color(1f, 0.95f, 0.85f, 0.9f);
+    private static final Color TORCH_NORMAL      = new Color(1f, 0.9f, 0.5f, 0.5f);
+    private static final Color TORCH_SUSPICIOUS  = new Color(1f, 0.55f, 0.15f, 0.55f);
+    private static final Color TORCH_ALERT       = new Color(1f, 0.2f, 0.2f, 0.6f);
 
     private final World world;
     private final RayHandler rayHandler;
-    private final PointLight playerLight;
+    private final ConeLight playerVision;
+    private final PointLight playerAura;
     private final Map<Guard, ConeLight> torches = new HashMap<>();
 
     public LightingSystem(Maze maze, Player player, List<Guard> guards) {
@@ -39,12 +44,13 @@ public class LightingSystem implements Disposable {
 
         RayHandler.useDiffuseLight(true);
         rayHandler = new RayHandler(world);
-        rayHandler.setAmbientLight(0.18f, 0.18f, 0.22f, 1f);
-        rayHandler.setBlurNum(2);
+        rayHandler.setAmbientLight(0.03f, 0.03f, 0.04f, 1f);
+        rayHandler.setBlurNum(1);
 
-        playerLight = new PointLight(rayHandler, RAYS, PLAYER_LIGHT, 4.5f,
+        playerVision = new ConeLight(rayHandler, RAYS, PLAYER_LIGHT, PLAYER_VIEW_DISTANCE,
+            player.getPosition().x, player.getPosition().y, player.getFacing(), PLAYER_VIEW_ANGLE / 2f);
+        playerAura = new PointLight(rayHandler, 64, PLAYER_LIGHT, PLAYER_AURA_RADIUS,
             player.getPosition().x, player.getPosition().y);
-        playerLight.setSoftnessLength(1f);
 
         for (Guard guard : guards) {
             ConeLight torch = new ConeLight(rayHandler, RAYS, TORCH_NORMAL, guard.getViewDistance(),
@@ -71,8 +77,11 @@ public class LightingSystem implements Disposable {
     }
 
     public void render(Player player, OrthographicCamera camera) {
-        playerLight.setPosition(player.getPosition());
-        playerLight.setActive(!player.isDead());
+        boolean playerAlive = !player.isDead();
+        playerVision.setPosition(player.getPosition());
+        playerVision.setDirection(player.getFacing());
+        playerVision.setActive(playerAlive);
+        playerAura.setPosition(player.getPosition());
 
         for (Map.Entry<Guard, ConeLight> entry : torches.entrySet()) {
             Guard guard = entry.getKey();
