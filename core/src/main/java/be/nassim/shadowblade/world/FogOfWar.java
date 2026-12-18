@@ -205,6 +205,10 @@ public class FogOfWar implements Disposable {
         return vision.castRay(p.x, p.y, angle, distance) >= distance;
     }
 
+    public boolean isRoomRevealed(int id) {
+        return id >= 0 && id < roomRevealed.length && roomRevealed[id];
+    }
+
     @Override
     public void dispose() {
         memory.dispose();

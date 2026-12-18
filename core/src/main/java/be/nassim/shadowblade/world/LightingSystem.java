@@ -25,8 +25,11 @@ public class LightingSystem implements Disposable {
     private static final float PLAYER_VIEW_ANGLE = 110f;
     private static final float PLAYER_VIEW_DISTANCE = 8f;
     private static final float PLAYER_AURA_RADIUS = 1.5f;
+    private static final float LAMP_RADIUS = 6.5f;
 
-    private static final Color PLAYER_LIGHT      = new Color(0.85f, 0.85f, 0.95f, 0.7f);    private static final Color TORCH_NORMAL      = new Color(1f, 0.9f, 0.5f, 0.5f);
+    private static final Color PLAYER_LIGHT      = new Color(0.85f, 0.85f, 0.95f, 0.7f);
+    private static final Color LAMP_LIGHT        = new Color(1f, 0.82f, 0.55f, 0.75f);
+    private static final Color TORCH_NORMAL      = new Color(1f, 0.9f, 0.5f, 0.5f);
     private static final Color TORCH_SUSPICIOUS  = new Color(1f, 0.55f, 0.15f, 0.55f);
     private static final Color TORCH_ALERT       = new Color(1f, 0.2f, 0.2f, 0.6f);
 
@@ -34,6 +37,7 @@ public class LightingSystem implements Disposable {
     private final RayHandler rayHandler;
     private final ConeLight playerVision;
     private final PointLight playerAura;
+    private final Map<Lamp, PointLight> lampLights = new HashMap<>();
     private final Map<Guard, ConeLight> torches = new HashMap<>();
 
     public LightingSystem(Maze maze, Player player, List<Guard> guards) {
@@ -49,6 +53,14 @@ public class LightingSystem implements Disposable {
             player.getPosition().x, player.getPosition().y, player.getFacing(), PLAYER_VIEW_ANGLE / 2f);
         playerAura = new PointLight(rayHandler, 64, PLAYER_LIGHT, PLAYER_AURA_RADIUS,
             player.getPosition().x, player.getPosition().y);
+
+        for (Lamp lamp : maze.getLamps()) {
+            PointLight light = new PointLight(rayHandler, RAYS, LAMP_LIGHT, LAMP_RADIUS,
+                lamp.getX() + 0.5f, lamp.getY() + 0.5f);
+            light.setSoftnessLength(1.5f);
+            light.setActive(false);
+            lampLights.put(lamp, light);
+        }
 
         for (Guard guard : guards) {
             ConeLight torch = new ConeLight(rayHandler, RAYS, TORCH_NORMAL, guard.getViewDistance(),
@@ -72,6 +84,13 @@ public class LightingSystem implements Disposable {
             }
         }
         box.dispose();
+    }
+
+    public void updateLamps(boolean powerOn) {
+        for (Map.Entry<Lamp, PointLight> entry : lampLights.entrySet()) {
+            Lamp lamp = entry.getKey();
+            entry.getValue().setActive(powerOn && lamp.isDiscovered() && !lamp.isBroken());
+        }
     }
 
     public void render(Player player, OrthographicCamera camera) {

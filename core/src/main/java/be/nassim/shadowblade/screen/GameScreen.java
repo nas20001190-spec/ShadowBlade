@@ -3,13 +3,16 @@ package be.nassim.shadowblade.screen;
 import be.nassim.shadowblade.ShadowBladeGame;
 import be.nassim.shadowblade.ai.CombatSystem;
 import be.nassim.shadowblade.ai.GuardState;
-import be.nassim.shadowblade.ai.HearingSystem;
+import be.nassim.shadowblade.ai.NoiseSystem;
 import be.nassim.shadowblade.ai.VisionSystem;
 import be.nassim.shadowblade.entity.Guard;
 import be.nassim.shadowblade.entity.Player;
 import be.nassim.shadowblade.pathfinding.PathService;
 import be.nassim.shadowblade.pathfinding.Tile;
+import be.nassim.shadowblade.world.Breakable;
+import be.nassim.shadowblade.world.BreakableType;
 import be.nassim.shadowblade.world.FogOfWar;
+import be.nassim.shadowblade.world.Lamp;
 import be.nassim.shadowblade.world.Levels;
 import be.nassim.shadowblade.world.LightingSystem;
 import be.nassim.shadowblade.world.Loot;
@@ -50,7 +53,6 @@ public class GameScreen extends ScreenAdapter {
     private static final Color CONE_COLOR            = new Color(1f, 0.9f, 0.4f, 0.25f);
     private static final Color CONE_SUSPICIOUS_COLOR = new Color(1f, 0.55f, 0.1f, 0.30f);
     private static final Color CONE_ALERT_COLOR      = new Color(1f, 0.2f, 0.2f, 0.35f);
-    private static final Color GUARD_HEARING_COLOR   = new Color(1f, 1f, 1f, 0.05f);
     private static final Color BODY_COLOR            = new Color(0.35f, 0.35f, 0.35f, 1f);
     private static final Color SHOT_COLOR            = new Color(1f, 1f, 0.6f, 1f);
     private static final Color LOST_LIFE_COLOR       = new Color(0.15f, 0.15f, 0.15f, 1f);
@@ -63,27 +65,42 @@ public class GameScreen extends ScreenAdapter {
     private static final Color GOLD_SHINE_COLOR      = new Color(1f, 0.9f, 0.5f, 1f);
     private static final Color DIAMOND_COLOR         = new Color(0.55f, 0.9f, 1f, 1f);
     private static final Color DIAMOND_SHINE_COLOR   = new Color(0.85f, 0.97f, 1f, 1f);
+    private static final Color CRATE_COLOR           = new Color(0.55f, 0.38f, 0.20f, 1f);
+    private static final Color CRATE_DARK_COLOR      = new Color(0.38f, 0.25f, 0.12f, 1f);
+    private static final Color FUSE_BOX_COLOR        = new Color(0.45f, 0.48f, 0.52f, 1f);
+    private static final Color FUSE_SIGN_COLOR       = new Color(1f, 0.85f, 0.1f, 1f);
+    private static final Color BROKEN_COLOR          = new Color(0.25f, 0.25f, 0.27f, 1f);
+    private static final Color LAMP_BASE_COLOR       = new Color(0.20f, 0.20f, 0.23f, 1f);
+    private static final Color LAMP_SHADE_ON_COLOR   = new Color(1f, 0.78f, 0.45f, 1f);
+    private static final Color LAMP_SHADE_OFF_COLOR  = new Color(0.40f, 0.36f, 0.30f, 1f);
+    private static final Color LAMP_GLOW_COLOR       = new Color(1f, 0.85f, 0.5f, 0.18f);
 
-    private static final float REMEMBERED_LOOT_ALPHA = 0.35f;
+    private static final float REMEMBERED_ALPHA = 0.35f;
     private static final float CLICK_RADIUS = 0.6f;
     private static final float REPATH_INTERVAL = 0.25f;
     private static final float ALARM_DURATION = 4f;
+    private static final float GUNSHOT_NOISE_RADIUS = 10f;
+    private static final float KNIFE_NOISE_RADIUS = 4f;
+    private static final float LAMP_NOISE_RADIUS = 5f;
 
     private final ShadowBladeGame game;
     private final Maze maze = new Maze(Levels.TEST);
     private final PathService paths = new PathService(maze);
     private final VisionSystem vision = new VisionSystem(maze);
-    private final HearingSystem hearing = new HearingSystem();
+    private final NoiseSystem noise = new NoiseSystem();
     private final CombatSystem combat = new CombatSystem();
     private final FogOfWar fog = new FogOfWar(maze, vision);
     private final Player player = new Player(1, 1);
     private final List<Guard> guards = new ArrayList<>();
     private final List<Loot> loot = new ArrayList<>(maze.getLoot());
+    private final List<Breakable> breakables = new ArrayList<>(maze.getBreakables());
+    private final List<Lamp> lamps = new ArrayList<>(maze.getLamps());
     private final LightingSystem lighting;
     private Guard target = null;
     private float repathTimer = 0f;
     private int currentRoom = -1;
     private int score = 0;
+    private boolean lampsOn = true;
     private boolean victory = false;
     private boolean gameOver = false;
     private float endTimer = 0f;
@@ -153,7 +170,69 @@ public class GameScreen extends ScreenAdapter {
             repathTimer = 0f;
             return;
         }
-        moveTo((int) Math.floor(worldX), (int) Math.floor(worldY));
+
+        int tileX = (int) Math.floor(worldX);
+        int tileY = (int) Math.floor(worldY);
+
+        Breakable object = findBreakable(tileX, tileY);
+        if (object != null) {
+            boolean nextTo = Math.abs(tileX - player.getTileX()) <= 1
+                && Math.abs(tileY - player.getTileY()) <= 1;
+            if (nextTo) {
+                smash(object);
+            } else {
+                moveNextTo(tileX, tileY);
+            }
+            return;
+        }
+
+        moveTo(tileX, tileY);
+    }
+
+    private void moveNextTo(int tileX, int tileY) {
+        GraphPath<Tile> best = null;
+        int[][] directions = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : directions) {
+            GraphPath<Tile> candidate = paths.findPath(player.getNextTileX(), player.getNextTileY(),
+                tileX + d[0], tileY + d[1]);
+            if (candidate != null && (best == null || candidate.getCount() < best.getCount())) {
+                best = candidate;
+            }
+        }
+        if (best != null) {
+            player.followPath(best);
+        }
+    }
+
+    private void smash(Breakable object) {
+        object.smash();
+        maze.clearObstacle(object.getX(), object.getY());
+        paths.rebuild();
+        float cx = object.getX() + 0.5f;
+        float cy = object.getY() + 0.5f;
+        noise.emit(guards, cx, cy, object.getType().getNoiseRadius(), null);
+
+        if (object.getContents() != null) {
+            loot.add(new Loot(object.getX(), object.getY(), object.getContents(), false));
+        }
+        if (object.getType() == BreakableType.FUSE_BOX) {
+            lampsOn = false;
+            Gdx.app.log("ShadowBlade", "Fuse box destroyed: all lamps are off!");
+        }
+    }
+
+    private void smashLamp(Lamp lamp) {
+        lamp.smash();
+        noise.emit(guards, lamp.getX() + 0.5f, lamp.getY() + 0.5f, LAMP_NOISE_RADIUS, null);
+    }
+
+    private void breakLampUnderPlayer() {
+        if (player.isDead()) return;
+        for (Lamp lamp : lamps) {
+            if (!lamp.isBroken() && lamp.getX() == player.getTileX() && lamp.getY() == player.getTileY()) {
+                smashLamp(lamp);
+            }
+        }
     }
 
     private Guard findClickedGuard(float worldX, float worldY) {
@@ -162,6 +241,14 @@ public class GameScreen extends ScreenAdapter {
             .filter(Guard::isAlive)
             .filter(this::isSeenByPlayer)
             .filter(g -> g.getPosition().dst2(worldX, worldY) <= r2)
+            .findFirst()
+            .orElse(null);
+    }
+
+    private Breakable findBreakable(int tileX, int tileY) {
+        return breakables.stream()
+            .filter(b -> !b.isBroken() && b.isDiscovered())
+            .filter(b -> b.getX() == tileX && b.getY() == tileY)
             .findFirst()
             .orElse(null);
     }
@@ -193,20 +280,24 @@ public class GameScreen extends ScreenAdapter {
 
         updateTarget(delta);
         player.update(delta);
+        breakLampUnderPlayer();
         for (Guard guard : guards) {
             if (!guard.isAlive()) continue;
             guard.update(delta);
 
             boolean sees = !player.isDead() && vision.canSee(guard, player.getPosition());
-            boolean hears = hearing.canHear(guard, player);
-            guard.updatePerception(sees, hears, player.getTileX(), player.getTileY());
+            guard.updatePerception(sees, player.getTileX(), player.getTileY());
 
             if (combat.tryKnife(player, guard)) {
                 for (LootType type : guard.getCarried()) {
                     loot.add(new Loot(guard.getTileX(), guard.getTileY(), type, false));
                 }
+                noise.emit(guards, guard.getPosition().x, guard.getPosition().y, KNIFE_NOISE_RADIUS, guard);
+                continue;
             }
-            combat.updateShooting(guard, player, delta);
+            if (combat.updateShooting(guard, player, delta)) {
+                noise.emit(guards, guard.getPosition().x, guard.getPosition().y, GUNSHOT_NOISE_RADIUS, guard);
+            }
         }
         checkBodies();
         collectLoot();
@@ -214,7 +305,8 @@ public class GameScreen extends ScreenAdapter {
 
         int room = fog.getRoomId(player.getTileX(), player.getTileY());
         if (room >= 0) currentRoom = room;
-        discoverLoot();
+        discoverObjects();
+        lighting.updateLamps(lampsOn);
 
         boolean allGuardsDead = guards.stream().noneMatch(Guard::isAlive);
         boolean allLootCollected = loot.stream().filter(Loot::isRequired).allMatch(Loot::isCollected);
@@ -254,6 +346,8 @@ public class GameScreen extends ScreenAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         drawCurrentRoom();
         drawAlarm();
+        drawLamps();
+        drawBreakables();
         drawLoot();
         drawEntities();
         drawHealth();
@@ -287,6 +381,7 @@ public class GameScreen extends ScreenAdapter {
                 if (!watcher.isAlive()) continue;
                 if (vision.canSee(watcher, body.getPosition())) {
                     body.markBodyFound();
+                    watcher.notice(body.getTileX(), body.getTileY());
                     guards.stream().filter(Guard::isAlive).forEach(Guard::raiseAlarm);
                     alarmTimer = ALARM_DURATION;
                     Gdx.app.log("ShadowBlade", "A guard found a body: alarm raised!");
@@ -296,10 +391,20 @@ public class GameScreen extends ScreenAdapter {
         }
     }
 
-    private void discoverLoot() {
+    private void discoverObjects() {
         for (Loot item : loot) {
             if (!item.isDiscovered() && isVisibleToPlayer(item.getX() + 0.5f, item.getY() + 0.5f)) {
                 item.discover();
+            }
+        }
+        for (Breakable object : breakables) {
+            if (!object.isDiscovered() && isVisibleToPlayer(object.getX() + 0.5f, object.getY() + 0.5f)) {
+                object.discover();
+            }
+        }
+        for (Lamp lamp : lamps) {
+            if (!lamp.isDiscovered() && fog.isRoomRevealed(fog.getRoomId(lamp.getX(), lamp.getY()))) {
+                lamp.discover();
             }
         }
     }
@@ -317,8 +422,8 @@ public class GameScreen extends ScreenAdapter {
 
     private boolean isVisibleToPlayer(float x, float y) {
         if (fog.playerCanSee(player, tmp.set(x, y))) return true;
-        int itemRoom = fog.getRoomId((int) x, (int) y);
-        return currentRoom >= 0 && itemRoom == currentRoom;
+        int objectRoom = fog.getRoomId((int) x, (int) y);
+        return currentRoom >= 0 && objectRoom == currentRoom;
     }
 
     private void drawCurrentRoom() {
@@ -336,12 +441,74 @@ public class GameScreen extends ScreenAdapter {
         shapes.rect(0, 0, maze.getWidth(), maze.getHeight());
     }
 
+    private void drawLamps() {
+        for (Lamp lamp : lamps) {
+            if (!lamp.isDiscovered()) continue;
+            float cx = lamp.getX() + 0.5f;
+            float cy = lamp.getY() + 0.5f;
+            float alpha = isVisibleToPlayer(cx, cy) ? 1f : REMEMBERED_ALPHA;
+
+            if (lamp.isBroken()) {
+                setColor(LAMP_BASE_COLOR, alpha);
+                shapes.rect(cx - 0.12f, cy - 0.12f, 0.24f, 0.24f);
+                setColor(LAMP_SHADE_OFF_COLOR, alpha);
+                shapes.triangle(cx - 0.38f, cy + 0.05f, cx - 0.18f, cy + 0.25f, cx - 0.12f, cy);
+                shapes.triangle(cx + 0.15f, cy - 0.32f, cx + 0.38f, cy - 0.15f, cx + 0.1f, cy - 0.1f);
+                shapes.triangle(cx + 0.1f, cy + 0.2f, cx + 0.3f, cy + 0.35f, cx + 0.32f, cy + 0.12f);
+                continue;
+            }
+
+            boolean lit = lampsOn;
+            if (lit) {
+                setColor(LAMP_GLOW_COLOR, alpha);
+                shapes.circle(cx, cy, 0.48f, 24);
+            }
+            setColor(LAMP_BASE_COLOR, alpha);
+            shapes.rect(cx - 0.26f, cy - 0.26f, 0.52f, 0.52f);
+            setColor(lit ? LAMP_SHADE_ON_COLOR : LAMP_SHADE_OFF_COLOR, alpha);
+            shapes.rect(cx - 0.17f, cy - 0.17f, 0.34f, 0.34f);
+            setColor(LAMP_BASE_COLOR, alpha);
+            shapes.rect(cx - 0.05f, cy - 0.05f, 0.1f, 0.1f);
+        }
+    }
+
+    private void drawBreakables() {
+        for (Breakable object : breakables) {
+            if (!object.isDiscovered()) continue;
+            float cx = object.getX() + 0.5f;
+            float cy = object.getY() + 0.5f;
+            float alpha = isVisibleToPlayer(cx, cy) ? 1f : REMEMBERED_ALPHA;
+
+            if (object.isBroken()) {
+                setColor(BROKEN_COLOR, alpha);
+                shapes.triangle(cx - 0.3f, cy - 0.1f, cx - 0.1f, cy - 0.05f, cx - 0.2f, cy + 0.12f);
+                shapes.triangle(cx + 0.05f, cy + 0.1f, cx + 0.28f, cy + 0.05f, cx + 0.15f, cy + 0.25f);
+                shapes.triangle(cx - 0.05f, cy - 0.3f, cx + 0.2f, cy - 0.22f, cx + 0.02f, cy - 0.1f);
+                continue;
+            }
+
+            if (object.getType() == BreakableType.CRATE) {
+                setColor(CRATE_COLOR, alpha);
+                shapes.rect(cx - 0.32f, cy - 0.32f, 0.64f, 0.64f);
+                setColor(CRATE_DARK_COLOR, alpha);
+                shapes.rectLine(cx - 0.3f, cy - 0.3f, cx + 0.3f, cy + 0.3f, 0.07f);
+                shapes.rectLine(cx - 0.3f, cy + 0.3f, cx + 0.3f, cy - 0.3f, 0.07f);
+            } else {
+                setColor(FUSE_BOX_COLOR, alpha);
+                shapes.rect(cx - 0.25f, cy - 0.32f, 0.5f, 0.64f);
+                setColor(FUSE_SIGN_COLOR, alpha);
+                shapes.triangle(cx + 0.06f, cy + 0.22f, cx - 0.1f, cy - 0.02f, cx + 0.02f, cy - 0.02f);
+                shapes.triangle(cx - 0.06f, cy - 0.22f, cx + 0.1f, cy + 0.02f, cx - 0.02f, cy + 0.02f);
+            }
+        }
+    }
+
     private void drawLoot() {
         for (Loot item : loot) {
             if (item.isCollected() || !item.isDiscovered()) continue;
             float cx = item.getX() + 0.5f;
             float cy = item.getY() + 0.5f;
-            float alpha = isVisibleToPlayer(cx, cy) ? 1f : REMEMBERED_LOOT_ALPHA;
+            float alpha = isVisibleToPlayer(cx, cy) ? 1f : REMEMBERED_ALPHA;
 
             switch (item.getType()) {
                 case COIN:
@@ -371,9 +538,6 @@ public class GameScreen extends ScreenAdapter {
     private void drawEntities() {
         for (Guard guard : guards) {
             if (!guard.isAlive() || !isSeenByPlayer(guard)) continue;
-            shapes.setColor(GUARD_HEARING_COLOR);
-            shapes.circle(guard.getPosition().x, guard.getPosition().y,
-                guard.getHearingRadius() * player.getNoiseMultiplier(), 32);
             drawVisionCone(guard);
         }
 
