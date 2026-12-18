@@ -21,12 +21,14 @@ public class ShadowBladeGame extends Game {
         changeScreen(new GameScreen(this));
     }
 
-    public void showGameOver() {
-        changeScreen(new MessageScreen("GAME OVER", "Click to try again", Color.RED, this::startGame));
+    public void showGameOver(int score) {
+        changeScreen(new MessageScreen("GAME OVER", "Score " + score + "  -  Click to try again",
+            Color.RED, this::startGame));
     }
 
-    public void showVictory() {
-        changeScreen(new MessageScreen("VICTORY", "Click to play again", Color.GOLD, this::startGame));
+    public void showVictory(int score) {
+        changeScreen(new MessageScreen("VICTORY", "Score " + score + "  -  Click to play again",
+            Color.GOLD, this::startGame));
     }
 
     private void changeScreen(Screen next) {

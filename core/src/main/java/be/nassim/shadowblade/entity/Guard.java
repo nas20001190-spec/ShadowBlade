@@ -4,6 +4,7 @@ import be.nassim.shadowblade.ai.GuardState;
 import be.nassim.shadowblade.ai.VisionSystem;
 import be.nassim.shadowblade.pathfinding.PathService;
 import be.nassim.shadowblade.pathfinding.Tile;
+import be.nassim.shadowblade.world.LootType;
 import com.badlogic.gdx.ai.fsm.DefaultStateMachine;
 import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.badlogic.gdx.ai.pfa.GraphPath;
@@ -11,6 +12,8 @@ import com.badlogic.gdx.math.GridPoint2;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.Array;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Guard extends Entity {
     private static final float PATROL_SPEED = 2.5f;
@@ -34,6 +37,7 @@ public class Guard extends Entity {
     private final PathService paths;
     private final Array<GridPoint2> waypoints;
     private final StateMachine<Guard, GuardState> stateMachine;
+    private final List<LootType> carried = new ArrayList<>();
 
     private int currentWaypoint = 0;
     private float waitTimer = 0f;
@@ -66,6 +70,10 @@ public class Guard extends Entity {
     public void watch(Guard buddy, int checkpointIndex) {
         this.buddy = buddy;
         this.checkpointIndex = checkpointIndex;
+    }
+
+    public void carry(LootType type) {
+        carried.add(type);
     }
 
     public void update(float delta) {
@@ -219,6 +227,13 @@ public class Guard extends Entity {
         facing = MathUtils.atan2(y - position.y, x - position.x) * MathUtils.radiansToDegrees;
     }
 
+    public void kill() {
+        alive = false;
+        seesPlayer = false;
+        hearsPlayer = false;
+        path.clear();
+    }
+
     @Override
     protected float getSpeed() {
         return stateMachine.isInState(GuardState.INVESTIGATE) ? INVESTIGATE_SPEED : PATROL_SPEED;
@@ -230,16 +245,10 @@ public class Guard extends Entity {
 
     public StateMachine<Guard, GuardState> getStateMachine() { return stateMachine; }
     public GuardState getState() { return stateMachine.getCurrentState(); }
+    public List<LootType> getCarried() { return carried; }
     public boolean isSuspicious() { return suspicious; }
     public boolean isShotVisible() { return shotFlash > 0; }
     public boolean seesPlayer() { return seesPlayer; }
     public boolean hearsPlayer() { return hearsPlayer; }
     public boolean isAlive() { return alive; }
-
-    public void kill() {
-        alive = false;
-        seesPlayer = false;
-        hearsPlayer = false;
-        path.clear();
-    }
 }

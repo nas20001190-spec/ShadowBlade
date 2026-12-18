@@ -12,6 +12,8 @@ import be.nassim.shadowblade.pathfinding.Tile;
 import be.nassim.shadowblade.world.FogOfWar;
 import be.nassim.shadowblade.world.Levels;
 import be.nassim.shadowblade.world.LightingSystem;
+import be.nassim.shadowblade.world.Loot;
+import be.nassim.shadowblade.world.LootType;
 import be.nassim.shadowblade.world.Maze;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.InputAdapter;
@@ -20,7 +22,12 @@ import com.badlogic.gdx.ai.pfa.GraphPath;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.GridPoint2;
 import com.badlogic.gdx.math.MathUtils;
@@ -49,6 +56,12 @@ public class GameScreen extends ScreenAdapter {
     private static final Color LOST_LIFE_COLOR       = new Color(0.15f, 0.15f, 0.15f, 1f);
     private static final Color HEARING_RING_COLOR    = new Color(0.5f, 0.7f, 1f, 0.12f);
     private static final Color HEARD_GUARD_COLOR     = new Color(0.5f, 0.8f, 1f, 0.9f);
+    private static final Color COIN_COLOR            = new Color(1f, 0.85f, 0.25f, 1f);
+    private static final Color GOLD_COLOR            = new Color(1f, 0.65f, 0.1f, 1f);
+    private static final Color GOLD_SHINE_COLOR      = new Color(1f, 0.9f, 0.5f, 1f);
+    private static final Color DIAMOND_COLOR         = new Color(0.55f, 0.9f, 1f, 1f);
+    private static final Color DIAMOND_SHINE_COLOR   = new Color(0.85f, 0.97f, 1f, 1f);
+    private static final float REMEMBERED_LOOT_ALPHA = 0.35f;
 
     private final ShadowBladeGame game;
     private final Maze maze = new Maze(Levels.TEST);
@@ -59,17 +72,23 @@ public class GameScreen extends ScreenAdapter {
     private final FogOfWar fog = new FogOfWar(maze, vision);
     private final Player player = new Player(1, 1);
     private final List<Guard> guards = new ArrayList<>();
+    private final List<Loot> loot = new ArrayList<>(maze.getLoot());
     private final LightingSystem lighting;
     private int currentRoom = -1;
+    private int score = 0;
     private boolean victory = false;
     private boolean gameOver = false;
     private float endTimer = 0f;
 
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
+    private final OrthographicCamera hudCamera = new OrthographicCamera();
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final SpriteBatch batch = new SpriteBatch();
+    private final BitmapFont hudFont;
+    private final GlyphLayout layout = new GlyphLayout();
     private final Vector2 clickPos = new Vector2();
+    private final Vector2 tmp = new Vector2();
 
     public GameScreen(ShadowBladeGame game) {
         this.game = game;
@@ -83,11 +102,25 @@ public class GameScreen extends ScreenAdapter {
         lab.watch(corridor, 3);
         corridor.watch(garage, 1);
 
+        corridor.carry(LootType.GOLD);
+        lab.carry(LootType.COIN);
+        garage.carry(LootType.DIAMOND);
+
         guards.add(corridor);
         guards.add(lab);
         guards.add(garage);
 
         lighting = new LightingSystem(maze, player, guards);
+
+        FreeTypeFontGenerator generator =
+            new FreeTypeFontGenerator(Gdx.files.internal("fonts/BebasNeue-Regular.ttf"));
+        FreeTypeFontParameter params = new FreeTypeFontParameter();
+        params.size = 34;
+        params.color = Color.WHITE;
+        params.minFilter = Texture.TextureFilter.Linear;
+        params.magFilter = Texture.TextureFilter.Linear;
+        hudFont = generator.generateFont(params);
+        generator.dispose();
     }
 
     @Override
@@ -121,21 +154,29 @@ public class GameScreen extends ScreenAdapter {
             boolean hears = hearing.canHear(guard, player);
             guard.updatePerception(sees, hears, player.getTileX(), player.getTileY());
 
-            combat.tryKnife(player, guard);
+            if (combat.tryKnife(player, guard)) {
+                for (LootType type : guard.getCarried()) {
+                    loot.add(new Loot(guard.getTileX(), guard.getTileY(), type, false));
+                }
+            }
             combat.updateShooting(guard, player, delta);
         }
+        collectLoot();
         fog.update(player);
 
         int room = fog.getRoomId(player.getTileX(), player.getTileY());
         if (room >= 0) currentRoom = room;
+        discoverLoot();
 
-        if (!victory && guards.stream().noneMatch(Guard::isAlive)) {
+        boolean allGuardsDead = guards.stream().noneMatch(Guard::isAlive);
+        boolean allLootCollected = loot.stream().filter(Loot::isRequired).allMatch(Loot::isCollected);
+        if (!victory && !gameOver && (allGuardsDead || allLootCollected)) {
             victory = true;
-            Gdx.app.log("ShadowBlade", "Victory: all guards are dead!");
+            Gdx.app.log("ShadowBlade", "Victory! Score: " + score);
         }
-        if (!gameOver && player.isDead()) {
+        if (!gameOver && !victory && player.isDead()) {
             gameOver = true;
-            Gdx.app.log("ShadowBlade", "Game over: hit 5 times.");
+            Gdx.app.log("ShadowBlade", "Game over. Score: " + score);
         }
 
         ScreenUtils.clear(0f, 0f, 0f, 1f);
@@ -164,6 +205,7 @@ public class GameScreen extends ScreenAdapter {
 
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         drawCurrentRoom();
+        drawLoot();
         drawEntities();
         drawHealth();
         shapes.end();
@@ -172,11 +214,13 @@ public class GameScreen extends ScreenAdapter {
         drawHearing();
         shapes.end();
 
+        drawHud();
+
         if (victory || gameOver) {
             endTimer += delta;
             if (endTimer > 1.5f) {
-                if (victory) game.showVictory();
-                else game.showGameOver();
+                if (victory) game.showVictory(score);
+                else game.showGameOver(score);
             }
         }
     }
@@ -186,12 +230,69 @@ public class GameScreen extends ScreenAdapter {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
     }
 
+    private void discoverLoot() {
+        for (Loot item : loot) {
+            if (!item.isDiscovered() && isVisibleToPlayer(item.getX() + 0.5f, item.getY() + 0.5f)) {
+                item.discover();
+            }
+        }
+    }
+
+    private void collectLoot() {
+        if (player.isDead()) return;
+        for (Loot item : loot) {
+            if (!item.isCollected() && item.getX() == player.getTileX() && item.getY() == player.getTileY()) {
+                item.collect();
+                item.discover();
+                score += item.getType().getValue();
+            }
+        }
+    }
+
+    private boolean isVisibleToPlayer(float x, float y) {
+        if (fog.playerCanSee(player, tmp.set(x, y))) return true;
+        int itemRoom = fog.getRoomId((int) x, (int) y);
+        return currentRoom >= 0 && itemRoom == currentRoom;
+    }
+
     private void drawCurrentRoom() {
         if (currentRoom < 0) return;
         for (GridPoint2 t : fog.getRoomArea(currentRoom)) {
             shapes.setColor(maze.isWall(t.x, t.y) ? ROOM_WALL_COLOR : ROOM_FLOOR_COLOR);
             shapes.rect(t.x, t.y, 1, 1);
         }
+    }
+
+    private void drawLoot() {
+        for (Loot item : loot) {
+            if (item.isCollected() || !item.isDiscovered()) continue;
+            float cx = item.getX() + 0.5f;
+            float cy = item.getY() + 0.5f;
+            float alpha = isVisibleToPlayer(cx, cy) ? 1f : REMEMBERED_LOOT_ALPHA;
+
+            switch (item.getType()) {
+                case COIN:
+                    setColor(COIN_COLOR, alpha);
+                    shapes.circle(cx, cy, 0.17f, 16);
+                    break;
+                case GOLD:
+                    setColor(GOLD_COLOR, alpha);
+                    shapes.rect(cx - 0.28f, cy - 0.14f, 0.56f, 0.28f);
+                    setColor(GOLD_SHINE_COLOR, alpha);
+                    shapes.rect(cx - 0.22f, cy + 0.04f, 0.44f, 0.06f);
+                    break;
+                case DIAMOND:
+                    setColor(DIAMOND_COLOR, alpha);
+                    shapes.triangle(cx - 0.24f, cy + 0.05f, cx + 0.24f, cy + 0.05f, cx, cy - 0.28f);
+                    setColor(DIAMOND_SHINE_COLOR, alpha);
+                    shapes.triangle(cx - 0.24f, cy + 0.05f, cx + 0.24f, cy + 0.05f, cx, cy + 0.25f);
+                    break;
+            }
+        }
+    }
+
+    private void setColor(Color color, float alpha) {
+        shapes.setColor(color.r, color.g, color.b, color.a * alpha);
     }
 
     private void drawEntities() {
@@ -235,9 +336,7 @@ public class GameScreen extends ScreenAdapter {
     }
 
     private boolean isSeenByPlayer(Guard guard) {
-        if (fog.playerCanSee(player, guard.getPosition())) return true;
-        int guardRoom = fog.getRoomId(guard.getTileX(), guard.getTileY());
-        return currentRoom >= 0 && guardRoom == currentRoom;
+        return isVisibleToPlayer(guard.getPosition().x, guard.getPosition().y);
     }
 
     private void drawHearing() {
@@ -257,6 +356,20 @@ public class GameScreen extends ScreenAdapter {
                 shapes.circle(g.x, g.y, 0.65f, 24);
             }
         }
+    }
+
+    private void drawHud() {
+        long discovered = loot.stream().filter(Loot::isRequired).filter(Loot::isDiscovered).count();
+        long collected = loot.stream().filter(Loot::isRequired).filter(Loot::isCollected).count();
+        String text = "SCORE " + score + "     LOOT " + collected + "/" + discovered;
+
+        Gdx.gl.glViewport(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
+        batch.setProjectionMatrix(hudCamera.combined);
+        batch.begin();
+        layout.setText(hudFont, text);
+        hudFont.draw(batch, text, hudCamera.viewportWidth - layout.width - 20, hudCamera.viewportHeight - 16);
+        batch.end();
+        viewport.apply();
     }
 
     private Color coneColor(Guard guard) {
@@ -310,6 +423,7 @@ public class GameScreen extends ScreenAdapter {
     public void resize(int width, int height) {
         viewport.update(width, height, true);
         lighting.resize(viewport);
+        hudCamera.setToOrtho(false, width, height);
     }
 
     @Override
@@ -323,5 +437,6 @@ public class GameScreen extends ScreenAdapter {
         lighting.dispose();
         batch.dispose();
         fog.dispose();
+        hudFont.dispose();
     }
 }
