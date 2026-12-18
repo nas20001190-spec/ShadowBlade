@@ -21,7 +21,7 @@ public class Guard extends Entity {
     private static final float WAIT_TIME = 1.5f;
     private static final float TURN_SPEED = 150f;
     private static final float LOOK_AROUND_TIME = 2.5f;
-    private static final float LOOK_AROUND_SPEED = 120f;
+    private static final float LOOK_AROUND_SPEED = 70f;
 
     private static final float SHOOT_REACTION_TIME = 0.5f;
     private static final float FIRE_INTERVAL = 1.0f;
@@ -29,10 +29,8 @@ public class Guard extends Entity {
 
     private static final float NORMAL_VIEW_ANGLE = 70f;
     private static final float NORMAL_VIEW_DISTANCE = 6f;
-    private static final float NORMAL_HEARING = 1.5f;
     private static final float SUSPICIOUS_VIEW_ANGLE = 110f;
     private static final float SUSPICIOUS_VIEW_DISTANCE = 8f;
-    private static final float SUSPICIOUS_HEARING = 3.5f;
 
     private final PathService paths;
     private final Array<GridPoint2> waypoints;
@@ -46,8 +44,8 @@ public class Guard extends Entity {
     private boolean alive = true;
     private boolean suspicious = false;
     private boolean seesPlayer = false;
-    private boolean hearsPlayer = false;
-    private final GridPoint2 playerTile = new GridPoint2();
+    private final GridPoint2 interestPoint = new GridPoint2();
+    private boolean noticed = false;
     private boolean alarm = false;
     private boolean bodyFound = false;
 
@@ -87,12 +85,17 @@ public class Guard extends Entity {
         stateMachine.update();
     }
 
-    public void updatePerception(boolean sees, boolean hears, int playerTileX, int playerTileY) {
+    public void updatePerception(boolean sees, int playerTileX, int playerTileY) {
         seesPlayer = sees;
-        hearsPlayer = hears;
-        if (sees || hears) {
-            playerTile.set(playerTileX, playerTileY);
+        if (sees) {
+            interestPoint.set(playerTileX, playerTileY);
         }
+    }
+
+    public void notice(int x, int y) {
+        if (!alive) return;
+        interestPoint.set(x, y);
+        noticed = true;
     }
 
     public void raiseAlarm() {
@@ -165,7 +168,8 @@ public class Guard extends Entity {
     }
 
     public void beginInvestigation(boolean withReaction) {
-        investigateTarget.set(playerTile);
+        investigateTarget.set(interestPoint);
+        noticed = false;
         lookTimer = 0f;
 
         if (withReaction) {
@@ -179,8 +183,10 @@ public class Guard extends Entity {
     }
 
     public void updateInvestigationTarget() {
-        if (investigateTarget.equals(playerTile)) return;
-        investigateTarget.set(playerTile);
+        noticed = false;
+        if (investigateTarget.equals(interestPoint)) return;
+        investigateTarget.set(interestPoint);
+        lookTimer = 0f;
         if (!turning) {
             moveTo(investigateTarget.x, investigateTarget.y);
         }
@@ -261,7 +267,6 @@ public class Guard extends Entity {
     public void kill() {
         alive = false;
         seesPlayer = false;
-        hearsPlayer = false;
         path.clear();
     }
 
@@ -274,15 +279,14 @@ public class Guard extends Entity {
 
     public float getViewAngle() { return suspicious ? SUSPICIOUS_VIEW_ANGLE : NORMAL_VIEW_ANGLE; }
     public float getViewDistance() { return suspicious ? SUSPICIOUS_VIEW_DISTANCE : NORMAL_VIEW_DISTANCE; }
-    public float getHearingRadius() { return suspicious ? SUSPICIOUS_HEARING : NORMAL_HEARING; }
 
     public StateMachine<Guard, GuardState> getStateMachine() { return stateMachine; }
     public GuardState getState() { return stateMachine.getCurrentState(); }
     public List<LootType> getCarried() { return carried; }
+    public boolean hasNoticed() { return noticed; }
     public boolean isBodyFound() { return bodyFound; }
     public boolean isSuspicious() { return suspicious; }
     public boolean isShotVisible() { return shotFlash > 0; }
     public boolean seesPlayer() { return seesPlayer; }
-    public boolean hearsPlayer() { return hearsPlayer; }
     public boolean isAlive() { return alive; }
 }

@@ -13,7 +13,7 @@ public enum GuardState implements State<Guard> {
                 guard.getStateMachine().changeState(ALERT);
                 return;
             }
-            if (guard.hearsPlayer()) {
+            if (guard.hasNoticed()) {
                 guard.getStateMachine().changeState(INVESTIGATE);
                 return;
             }
@@ -39,7 +39,7 @@ public enum GuardState implements State<Guard> {
                 guard.getStateMachine().changeState(ALERT);
                 return;
             }
-            if (guard.hearsPlayer()) {
+            if (guard.hasNoticed()) {
                 guard.getStateMachine().changeState(INVESTIGATE);
                 return;
             }
@@ -62,7 +62,7 @@ public enum GuardState implements State<Guard> {
                 guard.getStateMachine().changeState(ALERT);
                 return;
             }
-            if (guard.hearsPlayer()) {
+            if (guard.hasNoticed()) {
                 guard.updateInvestigationTarget();
             }
             if (guard.investigate()) {
