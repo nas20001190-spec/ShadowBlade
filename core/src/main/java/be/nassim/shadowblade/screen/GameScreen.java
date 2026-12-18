@@ -57,14 +57,17 @@ public class GameScreen extends ScreenAdapter {
     private static final Color HEARING_RING_COLOR    = new Color(0.5f, 0.7f, 1f, 0.12f);
     private static final Color HEARD_GUARD_COLOR     = new Color(0.5f, 0.8f, 1f, 0.9f);
     private static final Color TARGET_COLOR          = new Color(1f, 0.25f, 0.25f, 0.9f);
+    private static final Color ALARM_COLOR           = new Color(1f, 0.1f, 0.1f, 1f);
     private static final Color COIN_COLOR            = new Color(1f, 0.85f, 0.25f, 1f);
     private static final Color GOLD_COLOR            = new Color(1f, 0.65f, 0.1f, 1f);
     private static final Color GOLD_SHINE_COLOR      = new Color(1f, 0.9f, 0.5f, 1f);
     private static final Color DIAMOND_COLOR         = new Color(0.55f, 0.9f, 1f, 1f);
     private static final Color DIAMOND_SHINE_COLOR   = new Color(0.85f, 0.97f, 1f, 1f);
+
     private static final float REMEMBERED_LOOT_ALPHA = 0.35f;
     private static final float CLICK_RADIUS = 0.6f;
     private static final float REPATH_INTERVAL = 0.25f;
+    private static final float ALARM_DURATION = 4f;
 
     private final ShadowBladeGame game;
     private final Maze maze = new Maze(Levels.TEST);
@@ -84,6 +87,8 @@ public class GameScreen extends ScreenAdapter {
     private boolean victory = false;
     private boolean gameOver = false;
     private float endTimer = 0f;
+    private float alarmTimer = 0f;
+    private float elapsed = 0f;
 
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
@@ -183,6 +188,9 @@ public class GameScreen extends ScreenAdapter {
 
     @Override
     public void render(float delta) {
+        elapsed += delta;
+        if (alarmTimer > 0) alarmTimer -= delta;
+
         updateTarget(delta);
         player.update(delta);
         for (Guard guard : guards) {
@@ -200,6 +208,7 @@ public class GameScreen extends ScreenAdapter {
             }
             combat.updateShooting(guard, player, delta);
         }
+        checkBodies();
         collectLoot();
         fog.update(player);
 
@@ -244,6 +253,7 @@ public class GameScreen extends ScreenAdapter {
 
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         drawCurrentRoom();
+        drawAlarm();
         drawLoot();
         drawEntities();
         drawHealth();
@@ -268,6 +278,22 @@ public class GameScreen extends ScreenAdapter {
     private void enableBlending() {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    private void checkBodies() {
+        for (Guard body : guards) {
+            if (body.isAlive() || body.isBodyFound()) continue;
+            for (Guard watcher : guards) {
+                if (!watcher.isAlive()) continue;
+                if (vision.canSee(watcher, body.getPosition())) {
+                    body.markBodyFound();
+                    guards.stream().filter(Guard::isAlive).forEach(Guard::raiseAlarm);
+                    alarmTimer = ALARM_DURATION;
+                    Gdx.app.log("ShadowBlade", "A guard found a body: alarm raised!");
+                    break;
+                }
+            }
+        }
     }
 
     private void discoverLoot() {
@@ -301,6 +327,13 @@ public class GameScreen extends ScreenAdapter {
             shapes.setColor(maze.isWall(t.x, t.y) ? ROOM_WALL_COLOR : ROOM_FLOOR_COLOR);
             shapes.rect(t.x, t.y, 1, 1);
         }
+    }
+
+    private void drawAlarm() {
+        if (alarmTimer <= 0) return;
+        float pulse = 0.5f + 0.5f * MathUtils.sin(elapsed * 10f);
+        shapes.setColor(ALARM_COLOR.r, ALARM_COLOR.g, ALARM_COLOR.b, 0.08f + 0.17f * pulse);
+        shapes.rect(0, 0, maze.getWidth(), maze.getHeight());
     }
 
     private void drawLoot() {
@@ -415,6 +448,15 @@ public class GameScreen extends ScreenAdapter {
         batch.begin();
         layout.setText(hudFont, text);
         hudFont.draw(batch, text, hudCamera.viewportWidth - layout.width - 20, hudCamera.viewportHeight - 16);
+
+        if (alarmTimer > 0) {
+            String alarm = "ALARM";
+            layout.setText(hudFont, alarm);
+            hudFont.setColor(Color.RED);
+            hudFont.draw(batch, alarm, (hudCamera.viewportWidth - layout.width) / 2f, hudCamera.viewportHeight - 16);
+            hudFont.setColor(Color.WHITE);
+        }
+
         batch.end();
         viewport.apply();
     }

@@ -227,6 +227,22 @@ public class Guard extends Entity {
         facing = MathUtils.atan2(y - position.y, x - position.x) * MathUtils.radiansToDegrees;
     }
 
+    private boolean alarm = false;
+    private boolean bodyFound = false;
+
+    public void raiseAlarm() {
+        if (alive) alarm = true;
+    }
+
+    public boolean consumeAlarm() {
+        boolean raised = alarm;
+        alarm = false;
+        return raised;
+    }
+
+    public void markBodyFound() { bodyFound = true; }
+    public boolean isBodyFound() { return bodyFound; }
+
     public void kill() {
         alive = false;
         seesPlayer = false;

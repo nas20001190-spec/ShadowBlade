@@ -18,7 +18,9 @@ public enum GuardState implements State<Guard> {
                 return;
             }
             guard.patrol();
-            if (guard.consumeBuddyMissing()) {
+            boolean buddyMissing = guard.consumeBuddyMissing();
+            boolean alarm = guard.consumeAlarm();
+            if (buddyMissing || alarm) {
                 guard.getStateMachine().changeState(SUSPICIOUS);
             }
         }
@@ -32,6 +34,7 @@ public enum GuardState implements State<Guard> {
 
         @Override
         public void update(Guard guard) {
+            guard.consumeAlarm();
             if (guard.seesPlayer()) {
                 guard.getStateMachine().changeState(ALERT);
                 return;
@@ -54,6 +57,7 @@ public enum GuardState implements State<Guard> {
 
         @Override
         public void update(Guard guard) {
+            guard.consumeAlarm();
             if (guard.seesPlayer()) {
                 guard.getStateMachine().changeState(ALERT);
                 return;
@@ -76,6 +80,7 @@ public enum GuardState implements State<Guard> {
 
         @Override
         public void update(Guard guard) {
+            guard.consumeAlarm();
             if (!guard.seesPlayer()) {
                 guard.getStateMachine().changeState(INVESTIGATE);
             }
