@@ -48,10 +48,15 @@ public class Guard extends Entity {
     private boolean seesPlayer = false;
     private boolean hearsPlayer = false;
     private final GridPoint2 playerTile = new GridPoint2();
+    private boolean alarm = false;
+    private boolean bodyFound = false;
 
     private Guard buddy = null;
     private int checkpointIndex = -1;
     private boolean buddyMissing = false;
+    private boolean buddyReported = false;
+    private boolean searchPending = false;
+    private boolean searching = false;
 
     private final GridPoint2 investigateTarget = new GridPoint2();
     private boolean turning = false;
@@ -90,6 +95,16 @@ public class Guard extends Entity {
         }
     }
 
+    public void raiseAlarm() {
+        if (alive) alarm = true;
+    }
+
+    public boolean consumeAlarm() {
+        boolean raised = alarm;
+        alarm = false;
+        return raised;
+    }
+
     public void patrol() {
         if (hasPath()) {
             moveAlongPath(delta);
@@ -109,8 +124,11 @@ public class Guard extends Entity {
     }
 
     private void checkBuddy() {
+        if (searching || buddyReported) return;
         if (currentWaypoint == checkpointIndex && buddy != null && !buddy.isAlive()) {
             buddyMissing = true;
+            buddyReported = true;
+            searchPending = true;
         }
     }
 
@@ -121,9 +139,22 @@ public class Guard extends Entity {
     }
 
     private void goToNextWaypoint() {
-        currentWaypoint = (currentWaypoint + 1) % waypoints.size;
-        GridPoint2 target = waypoints.get(currentWaypoint);
+        if (searching && currentWaypoint == route().size - 1) {
+            searching = false;
+            currentWaypoint = -1;
+        } else if (!searching && searchPending && currentWaypoint == waypoints.size - 1) {
+            searching = true;
+            searchPending = false;
+            currentWaypoint = -1;
+        }
+
+        currentWaypoint = (currentWaypoint + 1) % route().size;
+        GridPoint2 target = route().get(currentWaypoint);
         moveTo(target.x, target.y);
+    }
+
+    private Array<GridPoint2> route() {
+        return searching ? buddy.waypoints : waypoints;
     }
 
     private void moveTo(int x, int y) {
@@ -227,28 +258,14 @@ public class Guard extends Entity {
         facing = MathUtils.atan2(y - position.y, x - position.x) * MathUtils.radiansToDegrees;
     }
 
-    private boolean alarm = false;
-    private boolean bodyFound = false;
-
-    public void raiseAlarm() {
-        if (alive) alarm = true;
-    }
-
-    public boolean consumeAlarm() {
-        boolean raised = alarm;
-        alarm = false;
-        return raised;
-    }
-
-    public void markBodyFound() { bodyFound = true; }
-    public boolean isBodyFound() { return bodyFound; }
-
     public void kill() {
         alive = false;
         seesPlayer = false;
         hearsPlayer = false;
         path.clear();
     }
+
+    public void markBodyFound() { bodyFound = true; }
 
     @Override
     protected float getSpeed() {
@@ -262,6 +279,7 @@ public class Guard extends Entity {
     public StateMachine<Guard, GuardState> getStateMachine() { return stateMachine; }
     public GuardState getState() { return stateMachine.getCurrentState(); }
     public List<LootType> getCarried() { return carried; }
+    public boolean isBodyFound() { return bodyFound; }
     public boolean isSuspicious() { return suspicious; }
     public boolean isShotVisible() { return shotFlash > 0; }
     public boolean seesPlayer() { return seesPlayer; }
