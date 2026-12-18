@@ -6,11 +6,17 @@ import com.badlogic.gdx.ai.pfa.GraphPath;
 import com.badlogic.gdx.ai.pfa.indexed.IndexedAStarPathFinder;
 
 public class PathService {
-    private final GridGraph graph;
-    private final IndexedAStarPathFinder<Tile> finder;
+    private final Maze maze;
     private final ManhattanHeuristic heuristic = new ManhattanHeuristic();
+    private GridGraph graph;
+    private IndexedAStarPathFinder<Tile> finder;
 
     public PathService(Maze maze) {
+        this.maze = maze;
+        rebuild();
+    }
+
+    public void rebuild() {
         graph = new GridGraph(maze);
         finder = new IndexedAStarPathFinder<>(graph);
     }

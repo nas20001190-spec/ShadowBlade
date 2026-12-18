@@ -17,7 +17,7 @@ public class GridGraph implements IndexedGraph<Tile> {
 
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
-                if (!maze.isWall(x, y)) {
+                if (!maze.isBlocked(x, y)) {
                     tiles[x][y] = new Tile(x, y, nodeCount++);
                 }
             }
