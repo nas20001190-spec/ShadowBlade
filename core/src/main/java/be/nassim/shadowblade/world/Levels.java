@@ -26,7 +26,7 @@ public final class Levels {
         "#......C..#.....$....#.......#",
         "#......$..DL......G..#......L#",
         "##############################"
-    }, new GridPoint2(25, 2), List.of(
+    }, new GridPoint2(25, 2), new GridPoint2(1, 16), new GridPoint2(0, 16), List.of(
         guard(LootType.GOLD, 1, 1, 10, 28, 10),
         guard(LootType.DIAMOND, 2, 1, 3, 8, 3, 9, 1, 1, 1),
         guard(LootType.COIN, -1, 2, 15, 6, 15, 6, 13, 2, 13)
@@ -51,7 +51,7 @@ public final class Levels {
         "#......$...D..D$......#......#",
         "#.........L#..#.......#......#",
         "##############################"
-    }, new GridPoint2(26, 2), List.of(
+    }, new GridPoint2(26, 2), new GridPoint2(1, 16), new GridPoint2(0, 16), List.of(
         guard(LootType.COIN, 1, 12, 16, 12, 1),
         guard(LootType.DIAMOND, 2, 22, 16, 28, 16, 28, 15, 22, 14),
         guard(LootType.GOLD, -1, 1, 16, 10, 16, 10, 13, 1, 13)
@@ -76,7 +76,7 @@ public final class Levels {
         "#........#.....D$.#..........#",
         "#........D.$...#..D...$......#",
         "##############################"
-    }, new GridPoint2(5, 2), List.of(
+    }, new GridPoint2(5, 2), new GridPoint2(28, 16), new GridPoint2(29, 16), List.of(
         guard(LootType.DIAMOND, 1, 2, 10, 28, 10),
         guard(LootType.GOLD, 2, 19, 3, 28, 3, 28, 1, 19, 1),
         guard(LootType.COIN, -1, 2, 15, 6, 15, 6, 13, 2, 13)
@@ -101,7 +101,7 @@ public final class Levels {
         "#.....#......#........D$.....#",
         "#.....D......#.......L#G.....#",
         "##############################"
-    }, new GridPoint2(5, 15), List.of(
+    }, new GridPoint2(5, 15), new GridPoint2(28, 1), new GridPoint2(29, 1), List.of(
         guard(LootType.GOLD, 1, 23, 3, 27, 3, 28, 1, 23, 1),
         guard(LootType.DIAMOND, 2, 8, 6, 11, 6, 11, 2, 8, 2),
         guard(LootType.COIN, -1, 16, 12, 20, 12, 20, 9, 16, 10)
@@ -126,7 +126,7 @@ public final class Levels {
         "#............D......#........#",
         "#L...........DL.....#........#",
         "##############################"
-    }, new GridPoint2(26, 15), List.of(
+    }, new GridPoint2(26, 15), new GridPoint2(1, 2), new GridPoint2(0, 2), List.of(
         guard(LootType.DIAMOND, 1, 1, 8, 28, 8),
         guard(LootType.COIN, 2, 1, 16, 8, 16, 8, 14, 1, 14),
         guard(LootType.GOLD, -1, 2, 4, 11, 4, 11, 2, 2, 2)

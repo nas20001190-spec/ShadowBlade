@@ -37,6 +37,7 @@ public class LevelSelectScreen extends ScreenAdapter {
     private static final Color FLOOR_COLOR  = new Color(0.12f, 0.12f, 0.14f, 1f);
     private static final Color DOOR_COLOR   = new Color(0.50f, 0.38f, 0.22f, 1f);
     private static final Color SPAWN_COLOR  = new Color(0.90f, 0.20f, 0.20f, 1f);
+    private static final Color EXIT_COLOR   = new Color(0.20f, 0.85f, 0.35f, 1f);
     private static final Color BORDER_COLOR = new Color(0.35f, 0.35f, 0.40f, 1f);
     private static final Color HOVER_COLOR  = new Color(0.90f, 0.20f, 0.20f, 1f);
 
@@ -164,6 +165,8 @@ public class LevelSelectScreen extends ScreenAdapter {
                 shapes.rect(card.x + x * TILE, card.y + tileY * TILE, TILE, TILE);
             }
         }
+        shapes.setColor(EXIT_COLOR);
+        shapes.rect(card.x + level.exitDoor().x * TILE, card.y + level.exitDoor().y * TILE, TILE, TILE);
         shapes.setColor(SPAWN_COLOR);
         shapes.circle(card.x + (level.spawn().x + 0.5f) * TILE,
             card.y + (level.spawn().y + 0.5f) * TILE, TILE * 0.45f, 16);

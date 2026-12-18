@@ -76,6 +76,9 @@ public class GameScreen extends ScreenAdapter {
     private static final Color LAMP_SHADE_OFF_COLOR  = new Color(0.40f, 0.36f, 0.30f, 1f);
     private static final Color LAMP_GLOW_COLOR       = new Color(1f, 0.85f, 0.5f, 0.18f);
     private static final Color BLOOD_COLOR           = new Color(0.55f, 0.04f, 0.04f, 0.85f);
+    private static final Color EXIT_LOCKED_COLOR     = new Color(0.45f, 0.10f, 0.10f, 1f);
+    private static final Color EXIT_LOCK_COLOR       = new Color(0.75f, 0.70f, 0.60f, 1f);
+    private static final Color EXIT_OPEN_COLOR       = new Color(0.20f, 0.85f, 0.35f, 1f);
 
     private static final float REMEMBERED_ALPHA = 0.35f;
     private static final float CLICK_RADIUS = 0.6f;
@@ -99,6 +102,9 @@ public class GameScreen extends ScreenAdapter {
     private final List<Breakable> breakables;
     private final List<Lamp> lamps;
     private final LightingSystem lighting;
+    private final GridPoint2 exit;
+    private final GridPoint2 exitDoor;
+    private boolean exitOpen = false;
     private Guard target = null;
     private float repathTimer = 0f;
     private int currentRoom = -1;
@@ -133,6 +139,8 @@ public class GameScreen extends ScreenAdapter {
         breakables = new ArrayList<>(maze.getBreakables());
         lamps = new ArrayList<>(maze.getLamps());
         viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
+        exit = level.exit();
+        exitDoor = level.exitDoor();
 
         for (Level.GuardPlan plan : level.guards()) {
             Guard guard = new Guard(paths, plan.route().toArray(new GridPoint2[0]));
@@ -182,6 +190,11 @@ public class GameScreen extends ScreenAdapter {
 
         int tileX = (int) Math.floor(worldX);
         int tileY = (int) Math.floor(worldY);
+
+        if (tileX == exitDoor.x && tileY == exitDoor.y) {
+            moveTo(exit.x, exit.y);
+            return;
+        }
 
         Breakable object = findBreakable(tileX, tileY);
         if (object != null) {
@@ -323,7 +336,12 @@ public class GameScreen extends ScreenAdapter {
 
         boolean allGuardsDead = guards.stream().noneMatch(Guard::isAlive);
         boolean allLootCollected = loot.stream().filter(Loot::isRequired).allMatch(Loot::isCollected);
-        if (!victory && !gameOver && (allGuardsDead || allLootCollected)) {
+        if (!exitOpen && (allGuardsDead || allLootCollected)) {
+            exitOpen = true;
+            Gdx.app.log("ShadowBlade", "The exit is open!");
+        }
+        boolean onExit = player.getTileX() == exit.x && player.getTileY() == exit.y;
+        if (!victory && !gameOver && exitOpen && onExit && !player.isDead()) {
             victory = true;
             Gdx.app.log("ShadowBlade", "Victory! Score: " + score);
         }
@@ -363,6 +381,7 @@ public class GameScreen extends ScreenAdapter {
         drawLamps();
         drawBreakables();
         drawLoot();
+        drawExit();
         drawEntities();
         drawHealth();
         shapes.end();
@@ -571,6 +590,36 @@ public class GameScreen extends ScreenAdapter {
         }
     }
 
+    private void drawExit() {
+        float cx = exitDoor.x + 0.5f;
+        float cy = exitDoor.y + 0.5f;
+
+        if (!exitOpen) {
+            shapes.setColor(EXIT_LOCKED_COLOR);
+            shapes.rect(exitDoor.x + 0.1f, exitDoor.y + 0.1f, 0.8f, 0.8f);
+            shapes.setColor(EXIT_LOCK_COLOR);
+            shapes.rect(cx - 0.16f, cy - 0.22f, 0.32f, 0.26f);
+            shapes.rectLine(cx - 0.1f, cy + 0.04f, cx - 0.1f, cy + 0.18f, 0.06f);
+            shapes.rectLine(cx + 0.1f, cy + 0.04f, cx + 0.1f, cy + 0.18f, 0.06f);
+            shapes.rectLine(cx - 0.1f, cy + 0.18f, cx + 0.1f, cy + 0.18f, 0.06f);
+            return;
+        }
+
+        float pulse = 0.5f + 0.5f * MathUtils.sin(elapsed * 4f);
+        shapes.setColor(EXIT_OPEN_COLOR.r, EXIT_OPEN_COLOR.g, EXIT_OPEN_COLOR.b, 0.15f + 0.25f * pulse);
+        shapes.rect(exit.x, exit.y, 1, 1);
+        shapes.setColor(EXIT_OPEN_COLOR);
+        shapes.rect(exitDoor.x + 0.1f, exitDoor.y + 0.1f, 0.8f, 0.8f);
+
+        int dx = exitDoor.x - exit.x;
+        int dy = exitDoor.y - exit.y;
+        shapes.setColor(Color.WHITE);
+        shapes.triangle(
+            cx + dx * 0.3f, cy + dy * 0.3f,
+            cx - dx * 0.2f - dy * 0.25f, cy - dy * 0.2f + dx * 0.25f,
+            cx - dx * 0.2f + dy * 0.25f, cy - dy * 0.2f - dx * 0.25f);
+    }
+
     private void setColor(Color color, float alpha) {
         shapes.setColor(color.r, color.g, color.b, color.a * alpha);
     }
@@ -658,6 +707,14 @@ public class GameScreen extends ScreenAdapter {
             layout.setText(hudFont, alarm);
             hudFont.setColor(Color.RED);
             hudFont.draw(batch, alarm, (hudCamera.viewportWidth - layout.width) / 2f, hudCamera.viewportHeight - 16);
+            hudFont.setColor(Color.WHITE);
+        }
+
+        if (exitOpen && !victory) {
+            String message = "EXIT OPEN - GET OUT";
+            layout.setText(hudFont, message);
+            hudFont.setColor(EXIT_OPEN_COLOR);
+            hudFont.draw(batch, message, (hudCamera.viewportWidth - layout.width) / 2f, hudCamera.viewportHeight - 60);
             hudFont.setColor(Color.WHITE);
         }
 
