@@ -18,6 +18,7 @@ import be.nassim.shadowblade.world.LightingSystem;
 import be.nassim.shadowblade.world.Loot;
 import be.nassim.shadowblade.world.LootType;
 import be.nassim.shadowblade.world.Maze;
+import be.nassim.shadowblade.world.BloodTrail;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.ScreenAdapter;
@@ -74,6 +75,7 @@ public class GameScreen extends ScreenAdapter {
     private static final Color LAMP_SHADE_ON_COLOR   = new Color(1f, 0.78f, 0.45f, 1f);
     private static final Color LAMP_SHADE_OFF_COLOR  = new Color(0.40f, 0.36f, 0.30f, 1f);
     private static final Color LAMP_GLOW_COLOR       = new Color(1f, 0.85f, 0.5f, 0.18f);
+    private static final Color BLOOD_COLOR           = new Color(0.55f, 0.04f, 0.04f, 0.85f);
 
     private static final float REMEMBERED_ALPHA = 0.35f;
     private static final float CLICK_RADIUS = 0.6f;
@@ -90,6 +92,7 @@ public class GameScreen extends ScreenAdapter {
     private final NoiseSystem noise = new NoiseSystem();
     private final CombatSystem combat = new CombatSystem();
     private final FogOfWar fog = new FogOfWar(maze, vision);
+    private final BloodTrail blood = new BloodTrail();
     private final Player player = new Player(1, 1);
     private final List<Guard> guards = new ArrayList<>();
     private final List<Loot> loot = new ArrayList<>(maze.getLoot());
@@ -116,6 +119,7 @@ public class GameScreen extends ScreenAdapter {
     private final GlyphLayout layout = new GlyphLayout();
     private final Vector2 clickPos = new Vector2();
     private final Vector2 tmp = new Vector2();
+    private final Vector2 point = new Vector2();
 
     public GameScreen(ShadowBladeGame game) {
         this.game = game;
@@ -281,6 +285,9 @@ public class GameScreen extends ScreenAdapter {
         updateTarget(delta);
         player.update(delta);
         breakLampUnderPlayer();
+        if (!player.isDead()) {
+            blood.step(player.getTileX(), player.getTileY(), player.getHits());
+        }
         for (Guard guard : guards) {
             if (!guard.isAlive()) continue;
             guard.update(delta);
@@ -300,6 +307,7 @@ public class GameScreen extends ScreenAdapter {
             }
         }
         checkBodies();
+        followBlood();
         collectLoot();
         fog.update(player);
 
@@ -346,6 +354,7 @@ public class GameScreen extends ScreenAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         drawCurrentRoom();
         drawAlarm();
+        drawBlood();
         drawLamps();
         drawBreakables();
         drawLoot();
@@ -388,6 +397,32 @@ public class GameScreen extends ScreenAdapter {
                     break;
                 }
             }
+        }
+    }
+
+    private void followBlood() {
+        List<GridPoint2> drops = blood.getDrops();
+        for (Guard guard : guards) {
+            if (!guard.isAlive() || guard.getState() == GuardState.ALERT) continue;
+            for (int i = drops.size() - 1; i > guard.getLastBloodIndex(); i--) {
+                GridPoint2 drop = drops.get(i);
+                if (vision.canSee(guard, point.set(drop.x + 0.5f, drop.y + 0.5f))) {
+                    guard.setLastBloodIndex(i);
+                    guard.notice(drop.x, drop.y);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void drawBlood() {
+        shapes.setColor(BLOOD_COLOR);
+        for (GridPoint2 drop : blood.getDrops()) {
+            float cx = drop.x + 0.5f;
+            float cy = drop.y + 0.5f;
+            if (!isVisibleToPlayer(cx, cy)) continue;
+            shapes.circle(cx - 0.08f, cy + 0.05f, 0.11f, 12);
+            shapes.circle(cx + 0.1f, cy - 0.08f, 0.07f, 10);
         }
     }
 

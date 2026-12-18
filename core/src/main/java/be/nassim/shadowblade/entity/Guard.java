@@ -48,6 +48,7 @@ public class Guard extends Entity {
     private boolean noticed = false;
     private boolean alarm = false;
     private boolean bodyFound = false;
+    private int lastBloodIndex = -1;
 
     private Guard buddy = null;
     private int checkpointIndex = -1;
@@ -271,6 +272,8 @@ public class Guard extends Entity {
     }
 
     public void markBodyFound() { bodyFound = true; }
+    public int getLastBloodIndex() { return lastBloodIndex; }
+    public void setLastBloodIndex(int index) { lastBloodIndex = index; }
 
     @Override
     protected float getSpeed() {
