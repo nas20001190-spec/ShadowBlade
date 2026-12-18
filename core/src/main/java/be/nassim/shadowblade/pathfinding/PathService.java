@@ -21,6 +21,10 @@ public class PathService {
         finder = new IndexedAStarPathFinder<>(graph);
     }
 
+    public boolean isWalkable(int x, int y) {
+        return graph.getTile(x, y) != null;
+    }
+
     public GraphPath<Tile> findPath(int startX, int startY, int endX, int endY) {
         Tile start = graph.getTile(startX, startY);
         Tile end = graph.getTile(endX, endY);

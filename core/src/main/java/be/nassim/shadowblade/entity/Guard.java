@@ -32,6 +32,9 @@ public class Guard extends Entity {
     private static final float SUSPICIOUS_VIEW_ANGLE = 110f;
     private static final float SUSPICIOUS_VIEW_DISTANCE = 8f;
 
+    private static final int SEARCH_DISTANCE = 8;
+    private static final float GUESS_RIGHT_CHANCE = 0.7f;
+
     private final PathService paths;
     private final Array<GridPoint2> waypoints;
     private final StateMachine<Guard, GuardState> stateMachine;
@@ -46,9 +49,11 @@ public class Guard extends Entity {
     private boolean seesPlayer = false;
     private final GridPoint2 interestPoint = new GridPoint2();
     private boolean noticed = false;
+    private boolean bodyNoticed = false;
     private boolean alarm = false;
     private boolean bodyFound = false;
     private int lastBloodIndex = -1;
+    private float lastSeenDirection = 0f;
 
     private Guard buddy = null;
     private int checkpointIndex = -1;
@@ -60,6 +65,9 @@ public class Guard extends Entity {
     private final GridPoint2 investigateTarget = new GridPoint2();
     private boolean turning = false;
     private float lookTimer = 0f;
+    private boolean searchAfter = false;
+    private boolean searchRandom = false;
+    private boolean searchStarted = false;
 
     private float shootTimer = SHOOT_REACTION_TIME;
     private float shotFlash = 0f;
@@ -86,10 +94,11 @@ public class Guard extends Entity {
         stateMachine.update();
     }
 
-    public void updatePerception(boolean sees, int playerTileX, int playerTileY) {
+    public void updatePerception(boolean sees, int playerTileX, int playerTileY, float playerFacing) {
         seesPlayer = sees;
         if (sees) {
             interestPoint.set(playerTileX, playerTileY);
+            lastSeenDirection = playerFacing;
         }
     }
 
@@ -97,6 +106,11 @@ public class Guard extends Entity {
         if (!alive) return;
         interestPoint.set(x, y);
         noticed = true;
+    }
+
+    public void noticeBody(int x, int y) {
+        notice(x, y);
+        bodyNoticed = true;
     }
 
     public void raiseAlarm() {
@@ -172,6 +186,10 @@ public class Guard extends Entity {
         investigateTarget.set(interestPoint);
         noticed = false;
         lookTimer = 0f;
+        searchStarted = false;
+        searchAfter = !withReaction || bodyNoticed;
+        searchRandom = bodyNoticed;
+        bodyNoticed = false;
 
         if (withReaction) {
             path.clear();
@@ -185,6 +203,12 @@ public class Guard extends Entity {
 
     public void updateInvestigationTarget() {
         noticed = false;
+        if (bodyNoticed) {
+            searchAfter = true;
+            searchRandom = true;
+            searchStarted = false;
+            bodyNoticed = false;
+        }
         if (investigateTarget.equals(interestPoint)) return;
         investigateTarget.set(interestPoint);
         lookTimer = 0f;
@@ -216,7 +240,43 @@ public class Guard extends Entity {
             return false;
         }
 
+        if (searchAfter && !searchStarted) {
+            searchStarted = true;
+            if (planSearch()) return false;
+        }
+
         return true;
+    }
+
+    private boolean planSearch() {
+        float direction;
+        if (searchRandom) {
+            direction = MathUtils.random(0, 3) * 90f;
+        } else if (MathUtils.random() < GUESS_RIGHT_CHANCE) {
+            direction = lastSeenDirection;
+        } else {
+            direction = lastSeenDirection + MathUtils.random(1, 3) * 90f;
+        }
+
+        float dirX = MathUtils.cosDeg(direction);
+        float dirY = MathUtils.sinDeg(direction);
+        float startX = investigateTarget.x + 0.5f;
+        float startY = investigateTarget.y + 0.5f;
+        int bestX = -1;
+        int bestY = -1;
+
+        for (int d = 1; d <= SEARCH_DISTANCE; d++) {
+            int x = (int) Math.floor(startX + dirX * d);
+            int y = (int) Math.floor(startY + dirY * d);
+            if (!paths.isWalkable(x, y)) break;
+            bestX = x;
+            bestY = y;
+        }
+
+        if (bestX < 0) return false;
+        investigateTarget.set(bestX, bestY);
+        moveTo(bestX, bestY);
+        return hasPath();
     }
 
     private boolean turnTowards(float x, float y) {
@@ -272,7 +332,6 @@ public class Guard extends Entity {
     }
 
     public void markBodyFound() { bodyFound = true; }
-    public int getLastBloodIndex() { return lastBloodIndex; }
     public void setLastBloodIndex(int index) { lastBloodIndex = index; }
 
     @Override
@@ -286,6 +345,7 @@ public class Guard extends Entity {
     public StateMachine<Guard, GuardState> getStateMachine() { return stateMachine; }
     public GuardState getState() { return stateMachine.getCurrentState(); }
     public List<LootType> getCarried() { return carried; }
+    public int getLastBloodIndex() { return lastBloodIndex; }
     public boolean hasNoticed() { return noticed; }
     public boolean isBodyFound() { return bodyFound; }
     public boolean isSuspicious() { return suspicious; }

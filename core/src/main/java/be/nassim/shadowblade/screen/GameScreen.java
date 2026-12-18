@@ -293,7 +293,7 @@ public class GameScreen extends ScreenAdapter {
             guard.update(delta);
 
             boolean sees = !player.isDead() && vision.canSee(guard, player.getPosition());
-            guard.updatePerception(sees, player.getTileX(), player.getTileY());
+            guard.updatePerception(sees, player.getTileX(), player.getTileY(), player.getFacing());
 
             if (combat.tryKnife(player, guard)) {
                 for (LootType type : guard.getCarried()) {
@@ -390,7 +390,7 @@ public class GameScreen extends ScreenAdapter {
                 if (!watcher.isAlive()) continue;
                 if (vision.canSee(watcher, body.getPosition())) {
                     body.markBodyFound();
-                    watcher.notice(body.getTileX(), body.getTileY());
+                    watcher.noticeBody(body.getTileX(), body.getTileY());
                     guards.stream().filter(Guard::isAlive).forEach(Guard::raiseAlarm);
                     alarmTimer = ALARM_DURATION;
                     Gdx.app.log("ShadowBlade", "A guard found a body: alarm raised!");
