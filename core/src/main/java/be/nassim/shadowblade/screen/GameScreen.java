@@ -56,12 +56,15 @@ public class GameScreen extends ScreenAdapter {
     private static final Color LOST_LIFE_COLOR       = new Color(0.15f, 0.15f, 0.15f, 1f);
     private static final Color HEARING_RING_COLOR    = new Color(0.5f, 0.7f, 1f, 0.12f);
     private static final Color HEARD_GUARD_COLOR     = new Color(0.5f, 0.8f, 1f, 0.9f);
+    private static final Color TARGET_COLOR          = new Color(1f, 0.25f, 0.25f, 0.9f);
     private static final Color COIN_COLOR            = new Color(1f, 0.85f, 0.25f, 1f);
     private static final Color GOLD_COLOR            = new Color(1f, 0.65f, 0.1f, 1f);
     private static final Color GOLD_SHINE_COLOR      = new Color(1f, 0.9f, 0.5f, 1f);
     private static final Color DIAMOND_COLOR         = new Color(0.55f, 0.9f, 1f, 1f);
     private static final Color DIAMOND_SHINE_COLOR   = new Color(0.85f, 0.97f, 1f, 1f);
     private static final float REMEMBERED_LOOT_ALPHA = 0.35f;
+    private static final float CLICK_RADIUS = 0.6f;
+    private static final float REPATH_INTERVAL = 0.25f;
 
     private final ShadowBladeGame game;
     private final Maze maze = new Maze(Levels.TEST);
@@ -74,6 +77,8 @@ public class GameScreen extends ScreenAdapter {
     private final List<Guard> guards = new ArrayList<>();
     private final List<Loot> loot = new ArrayList<>(maze.getLoot());
     private final LightingSystem lighting;
+    private Guard target = null;
+    private float repathTimer = 0f;
     private int currentRoom = -1;
     private int score = 0;
     private boolean victory = false;
@@ -129,22 +134,56 @@ public class GameScreen extends ScreenAdapter {
             @Override
             public boolean touchDown(int screenX, int screenY, int pointer, int button) {
                 viewport.unproject(clickPos.set(screenX, screenY));
-                onTileClicked((int) Math.floor(clickPos.x), (int) Math.floor(clickPos.y));
+                onClick(clickPos.x, clickPos.y);
                 return true;
             }
         });
     }
 
-    private void onTileClicked(int tileX, int tileY) {
+    private void onClick(float worldX, float worldY) {
         if (player.isDead()) return;
+
+        target = findClickedGuard(worldX, worldY);
+        if (target != null) {
+            repathTimer = 0f;
+            return;
+        }
+        moveTo((int) Math.floor(worldX), (int) Math.floor(worldY));
+    }
+
+    private Guard findClickedGuard(float worldX, float worldY) {
+        float r2 = CLICK_RADIUS * CLICK_RADIUS;
+        return guards.stream()
+            .filter(Guard::isAlive)
+            .filter(this::isSeenByPlayer)
+            .filter(g -> g.getPosition().dst2(worldX, worldY) <= r2)
+            .findFirst()
+            .orElse(null);
+    }
+
+    private void moveTo(int tileX, int tileY) {
         GraphPath<Tile> newPath = paths.findPath(player.getNextTileX(), player.getNextTileY(), tileX, tileY);
         if (newPath != null) {
             player.followPath(newPath);
         }
     }
 
+    private void updateTarget(float delta) {
+        if (target == null) return;
+        if (!target.isAlive() || player.isDead()) {
+            target = null;
+            return;
+        }
+        repathTimer -= delta;
+        if (repathTimer <= 0f) {
+            repathTimer = REPATH_INTERVAL;
+            moveTo(target.getTileX(), target.getTileY());
+        }
+    }
+
     @Override
     public void render(float delta) {
+        updateTarget(delta);
         player.update(delta);
         for (Guard guard : guards) {
             if (!guard.isAlive()) continue;
@@ -212,6 +251,7 @@ public class GameScreen extends ScreenAdapter {
 
         shapes.begin(ShapeRenderer.ShapeType.Line);
         drawHearing();
+        drawTargetMarker();
         shapes.end();
 
         drawHud();
@@ -337,6 +377,13 @@ public class GameScreen extends ScreenAdapter {
 
     private boolean isSeenByPlayer(Guard guard) {
         return isVisibleToPlayer(guard.getPosition().x, guard.getPosition().y);
+    }
+
+    private void drawTargetMarker() {
+        if (target == null || !target.isAlive() || !isSeenByPlayer(target)) return;
+        shapes.setColor(TARGET_COLOR);
+        shapes.circle(target.getPosition().x, target.getPosition().y, 0.55f, 28);
+        shapes.circle(target.getPosition().x, target.getPosition().y, 0.6f, 28);
     }
 
     private void drawHearing() {
