@@ -1,5 +1,6 @@
 package be.nassim.shadowblade.screen;
 
+import be.nassim.shadowblade.ShadowBladeGame;
 import be.nassim.shadowblade.ai.CombatSystem;
 import be.nassim.shadowblade.ai.GuardState;
 import be.nassim.shadowblade.ai.HearingSystem;
@@ -49,6 +50,7 @@ public class GameScreen extends ScreenAdapter {
     private static final Color HEARING_RING_COLOR    = new Color(0.5f, 0.7f, 1f, 0.12f);
     private static final Color HEARD_GUARD_COLOR     = new Color(0.5f, 0.8f, 1f, 0.9f);
 
+    private final ShadowBladeGame game;
     private final Maze maze = new Maze(Levels.TEST);
     private final PathService paths = new PathService(maze);
     private final VisionSystem vision = new VisionSystem(maze);
@@ -61,6 +63,7 @@ public class GameScreen extends ScreenAdapter {
     private int currentRoom = -1;
     private boolean victory = false;
     private boolean gameOver = false;
+    private float endTimer = 0f;
 
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
@@ -68,7 +71,9 @@ public class GameScreen extends ScreenAdapter {
     private final SpriteBatch batch = new SpriteBatch();
     private final Vector2 clickPos = new Vector2();
 
-    public GameScreen() {
+    public GameScreen(ShadowBladeGame game) {
+        this.game = game;
+
         Guard corridor = new Guard(paths, new GridPoint2(2, 9), new GridPoint2(27, 9));
         Guard lab = new Guard(paths, new GridPoint2(10, 16), new GridPoint2(19, 16),
             new GridPoint2(19, 12), new GridPoint2(10, 12));
@@ -166,6 +171,14 @@ public class GameScreen extends ScreenAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Line);
         drawHearing();
         shapes.end();
+
+        if (victory || gameOver) {
+            endTimer += delta;
+            if (endTimer > 1.5f) {
+                if (victory) game.showVictory();
+                else game.showGameOver();
+            }
+        }
     }
 
     private void enableBlending() {

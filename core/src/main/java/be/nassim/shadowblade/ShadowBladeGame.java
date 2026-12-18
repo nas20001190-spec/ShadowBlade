@@ -1,16 +1,42 @@
 package be.nassim.shadowblade;
 
 import be.nassim.shadowblade.screen.GameScreen;
+import be.nassim.shadowblade.screen.MessageScreen;
 import com.badlogic.gdx.Game;
+import com.badlogic.gdx.Screen;
+import com.badlogic.gdx.graphics.Color;
 
 public class ShadowBladeGame extends Game {
+
     @Override
     public void create() {
-        setScreen(new GameScreen());
+        showMenu();
+    }
+
+    public void showMenu() {
+        changeScreen(new MessageScreen("SHADOW BLADE", "Click to start", Color.WHITE, this::startGame));
+    }
+
+    public void startGame() {
+        changeScreen(new GameScreen(this));
+    }
+
+    public void showGameOver() {
+        changeScreen(new MessageScreen("GAME OVER", "Click to try again", Color.RED, this::startGame));
+    }
+
+    public void showVictory() {
+        changeScreen(new MessageScreen("VICTORY", "Click to play again", Color.GOLD, this::startGame));
+    }
+
+    private void changeScreen(Screen next) {
+        Screen old = getScreen();
+        setScreen(next);
+        if (old != null) old.dispose();
     }
 
     @Override
-    public void dispose(){
+    public void dispose() {
         if (getScreen() != null) getScreen().dispose();
         super.dispose();
     }
