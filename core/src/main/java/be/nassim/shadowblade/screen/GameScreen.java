@@ -13,7 +13,7 @@ import be.nassim.shadowblade.world.Breakable;
 import be.nassim.shadowblade.world.BreakableType;
 import be.nassim.shadowblade.world.FogOfWar;
 import be.nassim.shadowblade.world.Lamp;
-import be.nassim.shadowblade.world.Levels;
+import be.nassim.shadowblade.world.Level;
 import be.nassim.shadowblade.world.LightingSystem;
 import be.nassim.shadowblade.world.Loot;
 import be.nassim.shadowblade.world.LootType;
@@ -86,18 +86,18 @@ public class GameScreen extends ScreenAdapter {
     private static final float LAMP_NOISE_RADIUS = 5f;
 
     private final ShadowBladeGame game;
-    private final Maze maze = new Maze(Levels.TEST);
-    private final PathService paths = new PathService(maze);
-    private final VisionSystem vision = new VisionSystem(maze);
+    private final Maze maze;
+    private final PathService paths;
+    private final VisionSystem vision;
     private final NoiseSystem noise = new NoiseSystem();
     private final CombatSystem combat = new CombatSystem();
-    private final FogOfWar fog = new FogOfWar(maze, vision);
+    private final FogOfWar fog;
     private final BloodTrail blood = new BloodTrail();
-    private final Player player = new Player(1, 1);
+    private final Player player;
     private final List<Guard> guards = new ArrayList<>();
-    private final List<Loot> loot = new ArrayList<>(maze.getLoot());
-    private final List<Breakable> breakables = new ArrayList<>(maze.getBreakables());
-    private final List<Lamp> lamps = new ArrayList<>(maze.getLamps());
+    private final List<Loot> loot;
+    private final List<Breakable> breakables;
+    private final List<Lamp> lamps;
     private final LightingSystem lighting;
     private Guard target = null;
     private float repathTimer = 0f;
@@ -111,7 +111,7 @@ public class GameScreen extends ScreenAdapter {
     private float elapsed = 0f;
 
     private final OrthographicCamera camera = new OrthographicCamera();
-    private final Viewport viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
+    private final Viewport viewport;
     private final OrthographicCamera hudCamera = new OrthographicCamera();
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final SpriteBatch batch = new SpriteBatch();
@@ -121,25 +121,30 @@ public class GameScreen extends ScreenAdapter {
     private final Vector2 tmp = new Vector2();
     private final Vector2 point = new Vector2();
 
-    public GameScreen(ShadowBladeGame game) {
+    public GameScreen(ShadowBladeGame game, Level level) {
         this.game = game;
 
-        Guard corridor = new Guard(paths, new GridPoint2(2, 9), new GridPoint2(27, 9));
-        Guard lab = new Guard(paths, new GridPoint2(10, 16), new GridPoint2(19, 16),
-            new GridPoint2(19, 12), new GridPoint2(10, 12));
-        Guard garage = new Guard(paths, new GridPoint2(20, 7), new GridPoint2(28, 7),
-            new GridPoint2(28, 1), new GridPoint2(20, 1));
+        maze = new Maze(level.rows());
+        paths = new PathService(maze);
+        vision = new VisionSystem(maze);
+        fog = new FogOfWar(maze, vision);
+        player = new Player(level.spawn().x, level.spawn().y);
+        loot = new ArrayList<>(maze.getLoot());
+        breakables = new ArrayList<>(maze.getBreakables());
+        lamps = new ArrayList<>(maze.getLamps());
+        viewport = new FitViewport(maze.getWidth(), maze.getHeight(), camera);
 
-        lab.watch(corridor, 3);
-        corridor.watch(garage, 1);
-
-        corridor.carry(LootType.GOLD);
-        lab.carry(LootType.COIN);
-        garage.carry(LootType.DIAMOND);
-
-        guards.add(corridor);
-        guards.add(lab);
-        guards.add(garage);
+        for (Level.GuardPlan plan : level.guards()) {
+            Guard guard = new Guard(paths, plan.route().toArray(new GridPoint2[0]));
+            guard.carry(plan.carry());
+            guards.add(guard);
+        }
+        for (int i = 0; i < guards.size(); i++) {
+            Level.GuardPlan plan = level.guards().get(i);
+            if (plan.hasBuddy()) {
+                guards.get(i).watch(guards.get(plan.buddy()), plan.checkpoint());
+            }
+        }
 
         lighting = new LightingSystem(maze, player, guards);
 

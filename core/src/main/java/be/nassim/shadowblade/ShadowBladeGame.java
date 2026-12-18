@@ -5,6 +5,8 @@ import be.nassim.shadowblade.screen.MessageScreen;
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.Color;
+import be.nassim.shadowblade.screen.LevelSelectScreen;
+import be.nassim.shadowblade.world.Level;
 
 public class ShadowBladeGame extends Game {
 
@@ -18,7 +20,11 @@ public class ShadowBladeGame extends Game {
     }
 
     public void startGame() {
-        changeScreen(new GameScreen(this));
+        changeScreen(new LevelSelectScreen(this));
+    }
+
+    public void startLevel(Level level) {
+        changeScreen(new GameScreen(this, level));
     }
 
     public void showGameOver(int score) {
